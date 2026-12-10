@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (new repo; Linux ISO plans)
+
+- Agents: the consultant, Linny, Pshelly, PaulBlart.
+- Created from OZO-AD-Lab-Customize-ISOs (D12). Linny's three plans; Pshelly prototyped the PowerShell ISO patching (sound, byte-identical on 5.1 and 7, under 6 s); PaulBlart: sound direction, no critical or high.
+- The human's idea: an optional public key path (plan step 3a). Nothing built yet; no tests run (no code changed).
+
 ## 2026-12-08 (two-accounts test pinned; green and sound)
 
 - Agents: consultant, Pshelly, Contesta

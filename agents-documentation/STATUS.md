@@ -1,6 +1,10 @@
 # Status: resume here
 
-Last handoff: 2026-12-08
+Last handoff: 2026-12-09
+
+**This repo replaces OZO-AD-Lab-Customize-ISOs (D12)** and will also build
+the Linux lab's ISOs. Releases as `ozo-lab-customize-isos` **1.0.0**; ignore
+the 1.1.0 and "Windows-only" notes below.
 
 Part of the OZO Lab rework (decisions and release order:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; cross-repo
@@ -35,6 +39,16 @@ ACL check, move without `-Force`). Commands in [KNOWLEDGE.md](KNOWLEDGE.md).
 None.
 
 ## Next steps
+
+0. **Start here: Linux ISOs.** Three draft plans in [plans/](plans/); begin
+   with `ozo-lab-customize-isos-linux-isos-plan-1.md`. **The human decides**
+   its eight questions, plus whether the test mail relay runs only on request
+   (debian hands-off plan; Linny and PaulBlart recommend that). Pshelly, Linny
+   and PaulBlart review step 3a (the optional public key). Then Pshelly does
+   step 1 (rename), and Linny boots the small-file variant.
+   **Fix too (Pshelly, from reading, not run):** `oscdimg` writes straight
+   into `ISO\`, so a failed build's partial ISO is skipped as finished on the
+   next run, with exit 0 (`ozo-ad-lab-customize-isos.ps1:323-333`).
 
 1. **The human, when convenient:** `icacls "$HOME\Downloads\OZO-AD-Lab-Server.iso"`
    shows the operator, Administrators and SYSTEM, none `(I)`.
