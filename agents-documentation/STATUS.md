@@ -41,11 +41,11 @@ None.
 ## Next steps
 
 0. **Start here: Linux ISOs.** Three draft plans in [plans/](plans/); begin
-   with `ozo-lab-customize-isos-linux-isos-plan-1.md`. **The human decides**
-   its eight questions, plus whether the test mail relay runs only on request
-   (debian hands-off plan; Linny and PaulBlart recommend that). Pshelly, Linny
-   and PaulBlart review step 3a (the optional public key). Then Pshelly does
-   step 1 (rename), and Linny boots the small-file variant.
+   with `ozo-lab-customize-isos-linux-isos-plan-1.md`. **All its decisions are
+   made (the human, 2026-12-09).** Order: Pshelly, Linny and PaulBlart review
+   step 3a (the optional public key), and PaulBlart the no-keypress decision;
+   then Pshelly does step 1 (rename), and Linny builds the Hyper-V guard (P1)
+   and boots the small-file variant.
    **Fix too (Pshelly, from reading, not run):** `oscdimg` writes straight
    into `ISO\`, so a failed build's partial ISO is skipped as finished on the
    next run, with exit 0 (`ozo-ad-lab-customize-isos.ps1:323-333`).

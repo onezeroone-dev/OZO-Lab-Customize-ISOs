@@ -1,6 +1,8 @@
 # ozo-lab-customize-isos: Linux ISOs, plan 1
 
-**Status: Draft, not approved** (Linny, 2026-12-09; PowerShell side by Pshelly
+**Status: decisions made (the human, 2026-12-09); not built.** Still to
+review: step 3a (Pshelly, Linny, PaulBlart). Where the text below still says
+one Enter, "Decisions" wins: **no keypress**. Written as a draft (Linny, 2026-12-09; PowerShell side by Pshelly
 and security review by PaulBlart the same day). The PowerShell isn't written.
 The ISO method was tried with throwaway prototypes: Linny's in Python, which
 booted, and Pshelly's in PowerShell, which didn't need to (see "Evidence").
@@ -342,41 +344,38 @@ about every two months, and AlmaLinux at each minor release. Use versioned
 URLs, try the archive location second, and let the operator give their own
 copy of the same file.
 
-## Decisions for the human
+## Decisions (the human, 2026-12-09)
 
-1. **One Enter, or no keypress at all?** Recommended: **one Enter**. An ISO
-   that installs untouched reinstalls the VM every time it starts from it, as
-   the nested test nearly did. Worth testing beside it (Linny): Create-VMs
-   putting the **disk before the DVD** for the Linux VMs. An empty disk should
-   fall through to the DVD, and an installed one would start, so the loop can't
-   happen even if the ISO doesn't eject (**Inferred**).
-2. **Pin the Linux ISOs' versions?** Recommended: **yes, with no bypass**. The
-   patch depends on the ISO's exact contents, so each new release needs a quick
-   test and a release of the scripts. The alternative, "any 13.x or 10.x",
-   would fail at the worst time.
-3. **Create-VMs' default Linux ISOs:** recommended: **the customized ones, in
-   Downloads, falling back to the stock ISO with a warning** when they aren't
-   there, so existing use still works.
-4. **OZO-Linux-Lab-Install-VMs:** its `OEMDRV` plan is superseded by this one.
-   Recommended: **archive the repository**; it has no code.
-5. **What does the customizer build when given neither `-AD` nor `-Linux`?**
-   Recommended: **both**, as Create-VMs does. The cost: someone who only wants
-   the AD lab must add `-AD`, or the run ends with exit code 1 for the missing
-   Linux ISOs.
-6. **The customizer's folder parameter:** recommended: **`-LabPath`**, as in
-   Implement-Prerequisites, with `-OZOLabDir` and `-OZOADLabDir` still working.
-7. **May operators edit `Builds\AlmaLinux` and `Builds\Debian`?** Recommended:
-   **yes**, as with the Windows folders: it's their lab, and a wrong edit costs a
-   rebuild. An operator can also remove the disk guard this way; they can
-   already change what the Windows ISOs erase.
-8. **Implement-Prerequisites `-Installation` with no Linux ISOs:** recommended:
-   **warn, don't fail**, so hosts that only run the AD lab still pass.
+1. **No keypress.** The Linux ISOs install untouched, because the ejection at
+   the end works; the human wanted one Enter only if it didn't. **Verified**
+   2026-12-09 on Hyper-V with the stock ISOs: both VMs' DVD drives were empty
+   after their installs (also in the checkpoints taken afterwards), and both
+   firmwares list the installed system ("File") ahead of the DVD, so a
+   finished VM starts from disk even with an ISO attached. The nested KVM
+   guest that came back to the menu isn't Hyper-V. **What that changes:**
+   - the menu starts its one entry by itself (a short timeout, not `-1`);
+   - nothing but the guards now protects a wrong machine, so **the Hyper-V
+     check (P1) must be built before the first no-keypress ISO**, and
+     PaulBlart looks at this change;
+   - the first Hyper-V install confirms that the *customized* ISOs eject too.
+     If they don't, the menu goes back to one Enter.
+   The Windows ISOs keep "Press any key" (D10).
+2. **Pin the ISO versions, no bypass.** Version upgrades are coordinated for
+   the Linux lab, as they are for Windows in the AD lab.
+3. **Create-VMs defaults to the customized ISOs,** falling back to stock with
+   a warning.
+4. **Archive OZO-Linux-Lab-Install-VMs.** Done the same day.
+5. **Both labs' ISOs by default, with `-AD` and `-Linux` switches,** just like
+   Create-VMs.
+6. **`-LabPath`,** with `-OZOLabDir` and `-OZOADLabDir` still working.
+7. **Operators may edit `Builds\AlmaLinux` and `Builds\Debian`.**
+8. **`-Installation` with no Linux ISOs warns,** and doesn't fail.
+9. **The test mail relay is opt-in** (the Debian hands-off plan, decision 2).
 
 ## Who does what
 
 | Work | Who |
 |---|---|
-| Decisions 1-4 | The human |
 | PowerShell in all three scripts, and its tests | Pshelly |
 | Boot lines, menus, build files; trying step 3 and Hyper-V | Linny |
 | Security review: the patching, the downloads, the new writable folders | PaulBlart |

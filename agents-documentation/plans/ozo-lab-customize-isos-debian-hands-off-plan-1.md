@@ -1,5 +1,9 @@
 # ozo-lab-customize-isos: Debian hands-off, plan 1
 
+> **Decided (the human, 2026-12-09): the test SMTP relay is opt-in.** It runs
+> only on request, so it isn't built by every install. See the linux-isos
+> plan, "Decisions", 9. Linny updates the relay items below to match.
+
 **Status: Draft, not approved**, except the swap fix, which is done (Linny,
 2026-12-09; revised the same day, when the lab files moved to OZO-Lab, and
 after PaulBlart's review). It
