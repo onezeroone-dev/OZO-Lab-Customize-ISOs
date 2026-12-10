@@ -82,7 +82,7 @@ This command shows which ISOs the script would build, without building anything.
 ## What the script does
 For each ISO, client first and then server, the script:
 
-1. checks that `oscdimg.exe`, the evaluation ISO, the build folder (`Builds\Client` or `Builds\Server` in the lab folder) and the lab's `Mount` folder exist, and that the custom ISO doesn't exist yet, in your *Downloads* folder or in the lab's `ISO` folder;
+1. checks that `oscdimg.exe`, the evaluation ISO, the build folder (`Builds\Windows Client` or `Builds\Windows Server` in the lab folder) and the lab's `Mount` folder exist, and that the custom ISO doesn't exist yet, in your *Downloads* folder or in the lab's `ISO` folder;
 2. copies the build folder, with the lab's answer file (`Autounattend.xml`) and the `OZO AD Lab` folder of build scripts, into a new staging folder that only administrators can change (`Mount\OZO-AD-Lab-Client.staging`), with `robocopy`, without following junctions or symbolic links; it never writes, moves or deletes anything in the build folder, which the operator can edit without elevating;
 3. mounts the evaluation ISO without a drive letter, at a folder in `Mount` named after it (for example `C:\ozo-lab\Mount\microsoft-windows-client-evaluation`), and copies its contents into the staging folder; on a name clash, the ISO's file wins;
 4. removes that mount point and its folder, and dismounts the evaluation ISO;

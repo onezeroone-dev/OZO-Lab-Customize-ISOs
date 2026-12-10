@@ -11,37 +11,43 @@ code is still the Windows-only script under its old name,
 OZO Lab rework: `~/Git/Orchestrator/claude/global-projects/ozo-lab/`
 (OVERVIEW.md, STATUS.md).
 
-**Tests:** 98/98 on 7 and 5.1, PSSA 0; Contesta green and sound (2026-12-08).
-Commands in [KNOWLEDGE.md](KNOWLEDGE.md). Nothing for Linux yet.
+**Tests:** 101/101 on 7 and 5.1 (2026-12-09, after the Builds rename; run by
+the consultant, Contesta hasn't audited the 3 new ones). Commands in
+[KNOWLEDGE.md](KNOWLEDGE.md). Nothing for Linux yet.
 
 ## Blocker
 
-None. Every decision in the plans is made.
+None.
 
 ## Next steps
 
 Main plan: [plans/ozo-lab-customize-isos-linux-isos-plan-1.md](plans/ozo-lab-customize-isos-linux-isos-plan-1.md)
-(read "Decisions" first), with an AlmaLinux and a Debian hands-off plan
-beside it for what each installed VM sets up.
+(read "Decisions", then 3a and 3b), with an AlmaLinux and a Debian hands-off
+plan beside it for what each installed VM sets up.
 
-1. **Review, before building:** step 3a, the human's optional public key
-   parameter (Pshelly, Linny, PaulBlart), and the 60-second countdown menu
-   (PaulBlart). For step 3a, Linny works out how AlmaLinux carries the key
-   past Anaconda's switch away from the initrd.
-2. **Linny builds the Hyper-V guard (P1)** in both `Builds` files, with
-   tests, before any countdown ISO is made. Also: boot the small-file
-   variant with a plain cpio archive, and test the countdown.
-3. **Pshelly does the plan's step 1 (rename),** then steps 2-3 (`-AD` and
-   `-Linux`, the Linux ISOs), then the other repos (step 4).
-   **Fix too (from reading, not run):** `oscdimg` writes straight into
-   `ISO\`, so a failed build's partial ISO is skipped as finished on the next
-   run, with exit 0 (`ozo-ad-lab-customize-isos.ps1:323-333`).
+1. **The human answers the plan's "For the human to decide"** (six questions,
+   after step 3b; the team recommends yes to each), and says to start building.
+   Nothing Linux is built until then.
+2. **Linny builds the guards (P1 and step 3b)** and step 3a's key blocks in
+   OZO-Lab's two `Builds` files, with tests, before any countdown ISO is made.
+   First bring both hands-off plans into line with 3b (no `any-vm` override)
+   and 3a (`ssh -t`).
+3. **Pshelly does the plan's step 1 (rename the script),** then steps 2-3a,
+   then the other repos (step 4).
+   **Fix too (confirmed by reading, not run):** a failed `oscdimg` run leaves
+   a partial ISO in `ISO\` (`:358`, `:794`), and a failed move to Downloads
+   leaves a complete one (`:813-822`); the next run skips either with exit 0.
+   Build to `Mount\<label>.partial.iso`, and rename into `ISO\` only after
+   success. The log also writes failures at Information level (`:173`). (Line
+   numbers are from before the Builds rename: the constructor's shifted a
+   little.)
 4. **Linny updates the Debian hands-off plan** for the opt-in relay, and
    builds both hands-off plans. PaulBlart confirms `extendedKeyUsage` on the
    relay's CA.
-5. **First install on Hyper-V** (the human), then Linny's checks.
-6. **Before release:** Contesta, Commela, and Lawra (handing customized Linux
-   ISOs to others).
+5. **First install on Hyper-V** (the human), then Linny's checks: both ISOs
+   eject, boot order, Secure Boot, which key stops the countdown.
+6. **Before release:** Contesta (including the 3 rename tests), Commela, and
+   Lawra (handing customized Linux ISOs to others).
 
 Smaller, older:
 

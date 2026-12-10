@@ -66,7 +66,7 @@ BeforeAll {
         # Determine if a lab folder should exist
         If ([String]::IsNullOrEmpty($LabFolder) -eq $false) {
             $Lab = Join-Path -Path $Root -ChildPath $LabFolder
-            ForEach ($Item in @("Builds\Client", "Builds\Server", "WIM\Windows Client", "WIM\Windows Server", "Mount", "ISO")) { $null = New-Item -ItemType Directory -Path (Join-Path -Path $Lab -ChildPath $Item) -Force }
+            ForEach ($Item in @("Builds\Windows Client", "Builds\Windows Server", "WIM\Windows Client", "WIM\Windows Server", "Mount", "ISO")) { $null = New-Item -ItemType Directory -Path (Join-Path -Path $Lab -ChildPath $Item) -Force }
             $null = New-Item -ItemType File -Path (Join-Path -Path $Lab -ChildPath "ISO\microsoft-windows-client-evaluation.iso"), (Join-Path -Path $Lab -ChildPath "ISO\microsoft-windows-server-evaluation.iso") -Force
         }
         return $Root
@@ -228,11 +228,31 @@ Describe "ozo-ad-lab-customize-isos" {
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Get-LogText | Should -Match ([Regex]::Escape((Join-Path -Path $Missing -ChildPath "ISO\microsoft-windows-client-evaluation.iso") + " does not exist"))
         }
+        It "builds from the old folder names, Builds\Client and Builds\Server, when the new ones don't exist" -ForEach @("ozo-ad-lab", "ozo-lab") {
+            $Root = New-TestHost -LabFolder $_
+            $Builds = Join-Path -Path $Root -ChildPath ($_ + "\Builds")
+            Rename-Item -LiteralPath (Join-Path -Path $Builds -ChildPath "Windows Client") -NewName "Client"
+            Rename-Item -LiteralPath (Join-Path -Path $Builds -ChildPath "Windows Server") -NewName "Server"
+            & $script:ScriptUnderTest
+            # One copy from each old folder; the closing quote pins the whole folder name
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Client"" *") }).Count | Should -Be 1
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Server"" *") }).Count | Should -Be 1
+            Should -Invoke -CommandName Mount-DiskImage -Times 2 -Exactly
+        }
+        It "prefers the new folder names when both exist" {
+            $Root = New-TestHost
+            $Builds = Join-Path -Path $Root -ChildPath "ozo-lab\Builds"
+            $null = New-Item -ItemType Directory -Path (Join-Path -Path $Builds -ChildPath "Client"), (Join-Path -Path $Builds -ChildPath "Server")
+            & $script:ScriptUnderTest
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Windows Client"" *") }).Count | Should -Be 1
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Windows Server"" *") }).Count | Should -Be 1
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Client"" *") -or $_ -like ("*" + $Builds + "\Server"" *") }).Count | Should -Be 0
+        }
         It "reports the missing ozo-lab folder when neither folder exists" {
             $Root = New-TestHost -LabFolder ""
             & $script:ScriptUnderTest
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
-            Get-LogText | Should -Match ([Regex]::Escape((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Client") + " does not exist"))
+            Get-LogText | Should -Match ([Regex]::Escape((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client") + " does not exist"))
         }
     }
 
@@ -313,7 +333,7 @@ Describe "ozo-ad-lab-customize-isos" {
         It "regression: never appends to an install.wim copied from the build folder, and leaves the operator's file alone" {
             $Root = New-TestHost
             # Move-Item is mocked, so a file planted here stays where the export would write
-            $Existing = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Client\sources\install.wim"
+            $Existing = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client\sources\install.wim"
             $null = New-Item -ItemType Directory -Path (Split-Path -Path $Existing -Parent) -Force
             Set-Content -LiteralPath $Existing -Value "not ours"
             & $script:ScriptUnderTest
@@ -596,7 +616,7 @@ Describe "ozo-ad-lab-customize-isos" {
             # Add-BuildFile function; puts an answer file and a build script in each Builds folder, as the operator edits them
             Function Add-BuildFile {
                 Param ([String]$Root)
-                ForEach ($Lab in @("Client", "Server")) {
+                ForEach ($Lab in @("Windows Client", "Windows Server")) {
                     $Build = Join-Path -Path $Root -ChildPath ("ozo-lab\Builds\" + $Lab)
                     $null = New-Item -ItemType Directory -Path (Join-Path -Path $Build -ChildPath "OZO AD Lab") -Force
                     Set-Content -LiteralPath (Join-Path -Path $Build -ChildPath "Autounattend.xml") -Value ("answer " + $Lab)
@@ -638,31 +658,31 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             Add-BuildFile -Root $Root
             & $script:ScriptUnderTest
-            $Build = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Client"
+            $Build = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client"
             $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging"
             $global:OZOTestRoboCopy | Should -Contain ('"' + $Build + '" "' + $Staging + '" /E /XJ /SL /R:0 /W:0 /NP /NJH /NJS /NFL /NDL')
             Should -Invoke -CommandName Copy-Item -Times 1 -Exactly -ParameterFilter { "$Destination" -eq $Staging -and $Force.IsPresent }
             # robocopy, then the ISO copy, for each ISO in turn
             ($global:OZOTestOrder -join "|") | Should -BeLike ("robocopy|Copy-Item " + [WildcardPattern]::Escape($Staging) + "|robocopy|Copy-Item *")
         }
-        It "regression: refuses a junction under Builds\Client, builds nothing from it and exits with 1 (PaulBlart)" {
+        It "regression: refuses a junction under Builds\Windows Client, builds nothing from it and exits with 1 (PaulBlart)" {
             $Root = New-TestHost
             $Target = Join-Path -Path $Root -ChildPath "elsewhere"
             $null = New-Item -ItemType Directory -Path $Target
-            $Link = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Client\OZO AD Lab"
+            $Link = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client\OZO AD Lab"
             $null = New-Item -ItemType Junction -Path $Link -Target $Target
             $global:LASTEXITCODE = -1
             & $script:ScriptUnderTest
             Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: " + $Link + " is a junction or symbolic link (a reparse point); the build folder must hold only ordinary files and folders"))
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
-            @($global:OZOTestRoboCopy | Where-Object { $_ -like "*Builds\Client*" }).Count | Should -Be 0
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like "*Builds\Windows Client*" }).Count | Should -Be 0
             Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
             $global:LASTEXITCODE | Should -Be 1
             [System.IO.Directory]::Delete($Link)
         }
-        It "regression: refuses a Builds\Server folder that is itself a junction" {
+        It "regression: refuses a Builds\Windows Server folder that is itself a junction" {
             $Root = New-TestHost
-            $Server = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Server"
+            $Server = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Server"
             $Target = Join-Path -Path $Root -ChildPath "elsewhere"
             $null = New-Item -ItemType Directory -Path $Target
             Remove-Item -LiteralPath $Server

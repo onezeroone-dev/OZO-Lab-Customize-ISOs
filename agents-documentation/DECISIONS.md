@@ -76,3 +76,9 @@ supersedes the old one, and note that in the old entry.
 - **Decision (the human):** this repo, seeded from OZO-AD-Lab-Customize-ISOs, is the going-forward customizer. The script becomes `ozo-lab-customize-isos`, 1.0.0, new GUID, and will also bake OZO-Lab's kickstart and preseed into the AlmaLinux and Debian ISOs. The old repo is archived when the updated lab is published. Supersedes D5 (1.1.0 under the old name).
 - **Why:** `ozo-ad-lab-customize-isos` 1.0.1 is on the PowerShell Gallery and its page links to the old repo, which must not be renamed.
 - **Also (the human):** an optional parameter takes a local path to an SSH public key and bakes it into that operator's ISOs; without it, no key. Design in the linux-isos plan, step 3a.
+
+## D13: Windows build folders renamed; Linux ISO names (2026-12-09)
+
+- **Decision (the human):** `Builds\Client` and `Builds\Server` are now `Builds\Windows Client` and `Builds\Windows Server`, beside `AlmaLinux` and `Debian`. `[Main]::ResolveBuildDir` still uses an old name when only that exists, because a `C:\ozo-ad-lab` from an earlier version has it.
+- **Also:** the Linux originals are `<lab>\ISO\almalinux.iso` and `debian.iso`; the finished ISOs are `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso`. A plain `almalinux.iso` in Downloads was rejected: an ISO that erases a disk shouldn't look like an ordinary installer.
+- The old repo was archived early, the same day (D12 said at publication).

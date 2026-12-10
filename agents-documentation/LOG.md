@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09, evening (step 3a and countdown reviewed; Builds renamed)
+
+- Agents: the consultant, Pshelly, Linny, PaulBlart.
+- Step 3a: sound. Pshelly prototyped the key parser on 5.1 and 7; Linny's four nested installs work with and without a key (top-level `/ozo-root-keys.cfg`); PaulBlart: countdown fine once the guards are built (plan 3b). Six questions left for the human.
+- `Builds\Windows Client` and `Builds\Windows Server`; the old names still work. 101/101 on both editions. The old repo is archived and no longer cloned.
+
 ## 2026-12-09, later (decisions made)
 
 - Agents: the consultant.

@@ -4,7 +4,7 @@
 tests and most text below still use the old name until the linux-isos plan's
 step 1 renames them.
 
-A single interactive PowerShell script, `ozo-ad-lab-customize-isos.ps1`, published to the PowerShell Gallery. It turns the Microsoft Windows 11 Enterprise and Windows Server 2025 evaluation ISOs into two customised, unattended-install ISOs (`OZO-AD-Lab-Client.iso`, `OZO-AD-Lab-Server.iso`) by copying each ISO's contents into the OZO-AD-Lab `Builds\Client` or `Builds\Server` folder (which holds the answer file and build scripts), exporting a single edition from `install.wim`, and rebuilding the ISO with the ADK's `oscdimg.exe`. It automates Part II ("Customize the Installer ISOs") of the One Zero One AD Lab write-up.
+A single interactive PowerShell script, `ozo-ad-lab-customize-isos.ps1`, published to the PowerShell Gallery. It turns the Microsoft Windows 11 Enterprise and Windows Server 2025 evaluation ISOs into two customised, unattended-install ISOs (`OZO-AD-Lab-Client.iso`, `OZO-AD-Lab-Server.iso`) by copying each ISO's contents into the OZO-AD-Lab `Builds\Windows Client` or `Builds\Windows Server` folder (which holds the answer file and build scripts), exporting a single edition from `install.wim`, and rebuilding the ISO with the ADK's `oscdimg.exe`. It automates Part II ("Customize the Installer ISOs") of the One Zero One AD Lab write-up.
 
 These files carry project state between sessions. They're written for an
 agent, but they're readable by the operator. They're maintained by the

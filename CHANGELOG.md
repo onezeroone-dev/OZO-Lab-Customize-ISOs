@@ -2,6 +2,7 @@
 
 |Date|Version|Comment|
 |----|-------|-------|
+|2026-Dec-09|1.1.0|Changed: the script reads the build folders under their new names, `Builds\Windows Client` and `Builds\Windows Server`. A lab folder that has only the earlier names, `Builds\Client` and `Builds\Server`, still works.|
 |2026-Dec-07|1.1.0|Security: each custom ISO gets its final permissions (full control for the operator, Administrators and SYSTEM, nothing inherited) while it is still in the lab's `ISO` folder, and is then moved; nothing is set by path after the move. The script refuses to save an ISO in a *Downloads* folder that is, or sits below, a junction or symbolic link. The new ISO is unblocked before the move.|
 |2026-Dec-07|1.1.0|Security: only Windows' own `explorer.exe` identifies the desktop account; if File Explorer runs as more than one account in this session, the script refuses to build, naming the accounts.|
 |2026-Dec-07|1.1.0|Security: the script never writes, moves or deletes anything in `Builds`, which the operator can now edit without elevating. It copies the build folder into an administrators-only staging folder in `Mount` without following links, builds there and removes it at the end. A build folder that holds a junction or symbolic link is refused.|

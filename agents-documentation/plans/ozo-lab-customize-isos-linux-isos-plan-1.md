@@ -1,7 +1,7 @@
 # ozo-lab-customize-isos: Linux ISOs, plan 1
 
-**Status: decisions made (the human, 2026-12-09); not built.** Still to
-review: step 3a (Pshelly, Linny, PaulBlart). Where the text below still says
+**Status: reviewed; not built.** The human's decisions are made apart from
+the six in "For the human to decide". Where the text below still says
 one Enter, "Decisions" wins: **a 60-second countdown**. Written as a draft (Linny, 2026-12-09; PowerShell side by Pshelly
 and security review by PaulBlart the same day). The PowerShell isn't written.
 The ISO method was tried with throwaway prototypes: Linny's in Python, which
@@ -14,8 +14,8 @@ the two Windows ones, as today, and two for the OZO Linux Lab:
 
 | ISO | From | Built in |
 |---|---|---|
-| `OZO-Lab-AlmaLinux.iso` | `AlmaLinux-10.3-x86_64-boot.iso` | `Builds\AlmaLinux` (OZO-Lab) |
-| `OZO-Lab-Debian.iso` | `debian-13.8.0-amd64-netinst.iso` | `Builds\Debian` (OZO-Lab) |
+| `OZO-Linux-Lab-AlmaLinux.iso` | `ISO\almalinux.iso` (10.3 boot ISO) | `Builds\AlmaLinux` (OZO-Lab) |
+| `OZO-Linux-Lab-Debian.iso` | `ISO\debian.iso` (13.8.0 netinst ISO) | `Builds\Debian` (OZO-Lab) |
 
 A person boots one, and after a 60-second countdown the install runs to the end. There's
 nothing to type on the boot line, and nothing comes from OZO's web server.
@@ -41,8 +41,7 @@ A booted lab ISO erases the first disk. So:
   builds it). They test only the disk's size today, so an ordinary PC passes.
   `%pre` and `partman/early_command` also require
   `/sys/class/dmi/id/sys_vendor` = `Microsoft Corporation` and `product_name` =
-  `Virtual Machine`. The nested KVM tests need a deliberate override. The menu
-  entry names the VM it's for.
+  `Virtual Machine`. The menu entry names the VM it's for. Step 3b adds to this.
 - **UEFI only.** The lab VMs are Generation 2. On a BIOS computer, the lab's
   hands-off install must not start (step 3 below). Debian's ISOLINUX may still
   offer a `boot:` prompt for the stock, interactive installer (untested).
@@ -113,8 +112,10 @@ instead of step 3's small file. Both original ISOs, patched that way:
   although the kickstart says `reboot --eject`, and stopped at the menu. With
   no wait, it would have reinstalled itself in a loop. Hyper-V did eject the
   stock ISOs on 2026-12-09.
-- **Not tried:** booting step 3's small-file variant, or its plain archive;
-  Hyper-V itself; whether the patched ISO ejects there; a full Debian install
+- **Since tried (Linny, later that day), Verified:** step 3's small-file
+  variant and its plain archive boot on both, and the 60-second countdown
+  starts the install by itself.
+- **Not tried:** Hyper-V itself; whether the patched ISO ejects there; a full Debian install
   from the patched ISO.
 
 ### Evidence: the PowerShell prototype (2026-12-09, ZA-XPS-8940)
@@ -176,7 +177,7 @@ needs no ADK, so a missing `oscdimg.exe` doesn't fail it.
 ### 3. Build the Linux ISOs
 
 **Where it goes:** in the script, not a module. A module would be one more
-thing to sign, publish and keep in step, for one caller. Four classes, three of them new:
+thing to sign, publish and keep in step, for one caller. Five classes, four of them new (with step 3a's `OzoPublicKey`):
 
 | Class | Does |
 |---|---|
@@ -264,37 +265,176 @@ boot, release. Both current pins were checked against GPG-signed hashes
 
 ### 3a. An optional SSH public key for root (the human's idea, 2026-12-09)
 
-A new optional parameter (proposed `-PublicKeyPath`) takes the path of a local
-SSH public key. Given one, the customizer adds it to both Linux ISOs, and the
-installers put it in root's `authorized_keys`. Without it, nothing changes.
-The public files name nobody's key, and any operator can use their own. For
-this lab, nobody opens password SSH after a reinstall any more.
+**Reviewed 2026-12-09** by Pshelly, Linny and PaulBlart: sound, build it as
+described here. It replaces the consultant's first draft.
 
-Draft design (the consultant; Pshelly, Linny and PaulBlart to review):
+A new optional parameter (`-PublicKeyPath`) takes the path of a local SSH
+public key. Given one, the customizer adds it to both Linux ISOs, and the
+installers put it in root's `authorized_keys`. Without it, no key.
 
-- **Refuse anything but public keys.** Check every line. A private key given
-  by mistake must stop the run, with nothing written: otherwise it ends up on
-  an ISO. `ssh-keygen -l -f` isn't enough, because it reads private keys too.
-- **The key goes in the archive** as `/ozo/authorized_keys`: an optional entry
-  in step 3's fixed list, staged and checked like the rest.
-- **Debian:** the installer runs from the initrd, so `late_command` should be
-  able to copy it to `/target` (**Inferred**).
-- **AlmaLinux, to work out (Linny):** Anaconda leaves the initrd for its own
-  root filesystem before `%post`, so the file may be gone by then. Either carry
-  it across, or have the customizer write it into the staged kickstart.
-- **0700 and 0600, and SELinux labels**, as in the AlmaLinux hands-off plan.
-- **An existing ISO is skipped**, so adding or changing a key means deleting
-  the old ISO first. Log which key was added, by fingerprint, or that none was.
-- **The help says:** whoever holds the matching private key gets root on every
-  VM built from that ISO, so don't hand such an ISO to other people.
-- **Still by hand:** changing root's expired password once at the console. Key
-  logins don't work until then (Linny tests whether `ssh -t` can do it).
-- **Tests:** no key; a good key; a private key; several keys; a missing,
-  empty or CRLF file; the parameter given with `-AD` only.
+**Evidence (Linny, Verified):** four nested UEFI installs from ISOs patched
+as in steps 1-3 (plain cpio, small file repointed, both menus), AlmaLinux and
+Debian, with a key and without. Key login worked on both. Trimmed copies of
+the lab's files; not Hyper-V; Secure Boot not tried.
 
-This is "option A" of the hands-off plans, with the key supplied by a
-parameter. The same mechanism could carry the mail relay tester's public key
-(PaulBlart P3), making the relay opt-in without a second way to do it.
+**The customizer (Pshelly; about 120 lines, 250 of tests):**
+
+- **Parse each key and write a new line; never copy the file's bytes.** The
+  line is `<type> <base64> ozo-lab-operator`, LF, with a final newline. (A
+  missing one would join the next key appended to it.) So a private key, an
+  option, a control character or a `user@host` comment can't reach the ISO.
+  A fifth class, `OzoPublicKey`: bytes in, lines and fingerprints out, throws.
+- **`ssh-keygen -l` can't be the check:** it exits 0 on a private key
+  (**Verified** by all three).
+- Accept ed25519, ECDSA nistp256/384/521, and RSA 2048-16384 (warn below
+  3072). Decode the base64: canonical, inner type equals outer, exact field
+  lengths, no bytes left over. Refuse everything else, including options
+  (dropping `from=` would widen access), certificates, DSA and PuTTY files.
+  One bad line refuses the file. At most 16 KB and 10 keys; zero keys refuses.
+- Accept CRLF, a byte-order mark, no final newline, and UTF-16LE (Windows
+  PowerShell 5.1's `ssh-keygen -y > file` writes it: **Verified**). Harmless,
+  because the line is rebuilt. Step 3.2's no-CR rule doesn't apply to it.
+- **Read the file once, into memory,** before any ISO is started, and never
+  open it again. So there's no swap after the check, and no staging.
+- **Never show the file's content** in a message or log: path, line number and
+  a fixed reason only. The script is elevated, and OZOLogger writes to the
+  event log. Nor the parameter's value, when it looks like a pasted key.
+- `[ValidateNotNullOrEmpty()]` (so `-PublicKeyPath $unset` fails instead of
+  building without a key); no `ValidateScript`. Resolve with
+  `$PSCmdlet.GetUnresolvedProviderPathFromPSPath`; FileSystem only; refuse
+  UNC and device paths, which would send the elevated account's credentials to
+  that server. Log the full path and SHA-256 fingerprint (computed in .NET).
+- **Order:** after staging is checked, before the archive is built. The log
+  says the key was added only after step 3.6's check passes.
+- **Refuse a build file that doesn't handle the key:** with a key given, the
+  staged `.cfg` must contain `/ozo-root-keys.cfg`. `Builds` is operator-edited
+  and can be older than the customizer.
+
+**On the ISO:** an optional archive entry, **`/ozo-root-keys.cfg`**, mode
+0644, at the top level, on both distributions. Not `/ozo/authorized_keys`:
+AlmaLinux loses that. Its initrd copies only top-level names ending in `cfg`
+or `ks` (`pre-pivot/50-anaconda-copy-ks.sh`) into the installer's own root
+(**Verified**). Pshelly and PaulBlart suggested a kickstart `sshkey` line
+instead; the file was chosen because it's tested and the same on both.
+
+**AlmaLinux,** before the existing `%post` (**Verified**; labels and modes come
+out right with SELinux enforcing, no `restorecon` needed):
+
+```
+# Optional SSH public key for root. Runs in the installer, not the new system.
+%post --nochroot --interpreter=/usr/bin/bash --erroronfail --log=/mnt/sysroot/root/ozo-root-key.log
+set -euo pipefail
+key_file=/ozo-root-keys.cfg
+if test -s "$key_file"; then
+    fingerprints=$(ssh-keygen -lf "$key_file")
+    mkdir -p -m 0700 /mnt/sysroot/root/.ssh
+    cat "$key_file" >> /mnt/sysroot/root/.ssh/authorized_keys
+    chmod 0600 /mnt/sysroot/root/.ssh/authorized_keys
+    echo "ozo-root-key: added for root: $fingerprints"
+else
+    echo "ozo-root-key: none; this ISO has no SSH public key"
+fi
+%end
+```
+
+**Debian,** in `late_command` before the `chage` line (**Verified**):
+
+```
+    if test -s /ozo-root-keys.cfg; then \
+        mkdir -p /target/root/.ssh; \
+        chmod 0700 /target/root/.ssh; \
+        cat /ozo-root-keys.cfg >> /target/root/.ssh/authorized_keys; \
+        chmod 0600 /target/root/.ssh/authorized_keys; \
+        { \
+            echo 'ozo-root-key: added for root:'; \
+            chroot /target ssh-keygen -lf /root/.ssh/authorized_keys; \
+        } > /target/root/ozo-root-key.log; \
+    else \
+        echo 'ozo-root-key: none; this ISO has no SSH public key' > /target/root/ozo-root-key.log; \
+    fi; \
+```
+
+- The log name is the same on both (Linny's tests used
+  `ks-post-root-key.log` on AlmaLinux).
+- **To add (the consultant's idea; Linny checks):** with a key, the
+  customizer also puts `ozo.rootkey=1` on the boot line, and each installer
+  fails if that's there and the file isn't. Otherwise a later AlmaLinux
+  without the copy step would install with no key and say only "none".
+- **Untested:** a damaged key file should stop both installs; OZO-Lab's Linux
+  suites against these blocks.
+- **Everything appends to `authorized_keys`;** the pairing script must change
+  only its own line.
+
+**Root's expired password: the console isn't needed to change it**
+(**Verified** on both). A key login without a terminal fails ("Password change
+required but no TTY available"); `ssh -t` asks for a new password, never the
+old one, then disconnects. So both installer headers, "from the console", are
+wrong for a keyed ISO. **First compare the host key's fingerprint on the VM's
+console:** the key proves the operator to the VM, not the VM to the operator,
+and an impostor would receive the new password.
+
+**The mail relay tester's key doesn't use this** (PaulBlart P3). It needs a
+forced command, and here it would become an unrestricted root key. The pairing
+script's `--relay` keeps it.
+
+**Help and README (Commela):** give a full path; compare the fingerprint with
+`ssh-keygen -lf`; whoever holds the private key is root on every VM built from
+that ISO, so don't hand it out; comments aren't kept; to add, change or
+**revoke** a key, delete the old ISO, rebuild **and reinstall**.
+**Lawra:** a key can identify its owner even without the comment.
+
+**Tests** (Pshelly, about 35, both editions): each accepted type against a
+pinned fingerprint; every refusal above, each proven to write nothing and leak
+nothing (a marker that appears in no message, with a positive control);
+a comment holding `%post`, quotes or ESC; a pasted key as the path; the file
+changed after it was read; the two build-file checks; the no-key archive
+unchanged byte for byte; and the outcomes in "For the human" below.
+Generate private-key-like test input at run time, so secret scanners stay quiet.
+
+### 3b. The countdown's safeguards (PaulBlart, 2026-12-09)
+
+**Verdict: adequate once P1 is built and tested. Before that it's High, so
+make no countdown ISO, even for a Hyper-V test.** Both guards run before
+anything is written to disk (**Verified**).
+
+- **P1 misses every wrong Hyper-V VM (Medium).** The AD lab VMs' 128 GB disks
+  pass both guards, and the Debian ISO passes on the AlmaLinux VM. **Proposed:
+  check the VM's whole set of disks** ("For the human", 1), which Create-VMs
+  fixes (`ozo-lab-create-vms.ps1:400-401`): AlmaLinux `sda` 70-80 GiB and
+  exactly four 10 GiB disks; Debian `sda` 36-40 GiB and exactly two.
+  `udevadm settle` first. With it, what's left is Low.
+- **Delete the `ozo.guard=any-vm` override (Medium).** It would pass on a
+  physical PC. Give the nested test guest Hyper-V's SMBIOS strings and the
+  same disks instead, so the shipped ISO is tested unchanged (Linny tries it).
+  If that fails, require the `hypervisor` CPU flag, and never skip the disk
+  check. This changes both hands-off plans' guard sections and tests.
+- **The countdown stops at any key but Enter** (GRUB's `menu.c:707-711`,
+  source read; Linny confirms in VMConnect). The text may say "press an arrow
+  key to stop". `timeout_style=menu`. The title names the VM, says it erases
+  the disk, and fits 80 columns.
+- **A refused install** must not restart by itself, and says nothing was
+  written and to turn the VM off.
+- **BIOS:** AlmaLinux's BIOS GRUB would run the archive as a script. Point at
+  a file nothing runs, or start it with a harmless line. Test on a
+  Generation 1 VM with no disk.
+- GRUB's editor (`e`, `c`) is accepted: console access already owns the VM.
+
+### For the human to decide
+
+The team recommends **yes** to each.
+
+1. **The disk check in 3b.** A lab VM whose disks were resized or added to is
+   refused.
+2. **A key, and that Linux ISO already exists:** fail, exit 1, and say which
+   file to delete. (Skipping would look as if the key had been added.)
+3. **A bad key, or a key with `-AD` only:** stop everything, the Windows ISOs
+   too, exit 1.
+4. **Show "root key SHA256:..." or "no SSH key"** on the boot menu, and on the
+   VM's login screen.
+5. **Still expire root's password when there's a key,** and the human, not an
+   agent, changes it once with `ssh -t`.
+6. **Leave hardware security keys (FIDO, `sk-*`) out of 1.0.0.** Pshelly
+   recommends it; PaulBlart would accept them.
 
 ### 4. The other repositories
 
@@ -377,6 +517,16 @@ copy of the same file.
 7. **Operators may edit `Builds\AlmaLinux` and `Builds\Debian`.**
 8. **`-Installation` with no Linux ISOs warns,** and doesn't fail.
 9. **The test mail relay is opt-in** (the Debian hands-off plan, decision 2).
+10. **ISO names and folders** (the human, later on 2026-12-09), to match how
+    the Windows ISOs work. Implement-Prerequisites downloads the originals to
+    `<lab>\ISO\almalinux.iso` and `<lab>\ISO\debian.iso`. The finished ISOs go
+    to Downloads as `OZO-Linux-Lab-AlmaLinux.iso` and
+    `OZO-Linux-Lab-Debian.iso`; Create-VMs' defaults point there. The pins still
+    name the exact version, by hash.
+11. **`Builds\Client` and `Builds\Server` become `Builds\Windows Client` and
+    `Builds\Windows Server`.** Built 2026-12-09 in OZO-Lab,
+    Implement-Prerequisites and Customize-ISOs (which still accepts the old
+    names).
 
 ## Who does what
 
@@ -393,8 +543,8 @@ copy of the same file.
 
 1. The unit suites pass on PowerShell 7 and 5.1.
 2. Both ISOs boot in a nested UEFI guest, wait at the menu, and install.
-3. On Hyper-V: rebuild both lab VMs from them. Each installs after one Enter,
+3. On Hyper-V: rebuild both lab VMs from them. Each installs after the countdown,
    ejects the ISO and starts from disk; then the companion plans' checks.
 4. In a BIOS (Generation 1) VM, neither ISO starts the lab's install.
-5. On a computer that isn't a Hyper-V VM (a nested guest without the override),
-   the guards stop both.
+5. On a computer that isn't the right Hyper-V VM (a nested guest without
+   Hyper-V's SMBIOS strings, or with the wrong disks), the guards stop both.

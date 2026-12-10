@@ -26,7 +26,7 @@
 
     Run ozo-lab-implement-prerequisites -Customization first; it installs the Windows ADK Deployment Tools, extracts the OZO Lab release to C:\ozo-lab and downloads the evaluation ISOs into its ISO folder.
 
-    For each ISO, the script copies the build folder (Builds\Client or Builds\Server, where the operator edits the answer file and build scripts) into a new staging folder in the lab's Mount folder that only administrators can change. It copies without following junctions or symbolic links, refuses a build folder that is, or holds, one (the operator can turn a build folder into a junction), and never writes, moves or deletes anything in the build folder. It then mounts the evaluation ISO without a drive letter at a folder in the lab's Mount folder (for example C:\ozo-lab\Mount\microsoft-windows-client-evaluation), so it never appears in File Explorer as a drive, and copies its contents into the staging folder, where the ISO's files replace any of the operator's files with the same name. It keeps only the Windows edition the lab uses (index 1 of the client evaluation ISO, index 2 of the server evaluation ISO) and creates the ISO with oscdimg. The staging folder is removed at the end, even after a failure, so the build needs no more disk space than earlier versions, which copied the evaluation ISO into the build folder.
+    For each ISO, the script copies the build folder (Builds\Windows Client or Builds\Windows Server, where the operator edits the answer file and build scripts) into a new staging folder in the lab's Mount folder that only administrators can change. It copies without following junctions or symbolic links, refuses a build folder that is, or holds, one (the operator can turn a build folder into a junction), and never writes, moves or deletes anything in the build folder. It then mounts the evaluation ISO without a drive letter at a folder in the lab's Mount folder (for example C:\ozo-lab\Mount\microsoft-windows-client-evaluation), so it never appears in File Explorer as a drive, and copies its contents into the staging folder, where the ISO's files replace any of the operator's files with the same name. It keeps only the Windows edition the lab uses (index 1 of the client evaluation ISO, index 2 of the server evaluation ISO) and creates the ISO with oscdimg. The staging folder is removed at the end, even after a failure, so the build needs no more disk space than earlier versions, which copied the evaluation ISO into the build folder.
 
     The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds.
 
@@ -136,7 +136,7 @@ Class Main {
             # ShouldProcess confirms; build the client ISO from the label, build folder, Downloads path, mount folder, output path, WIM folder, source index and source ISO
             $this.ozoISOs.Add(([OzoISO]::new(
                 "OZO-AD-Lab-Client",
-                (Join-Path -Path $this.ozoADLabDirectory  -ChildPath "Builds\Client"),
+                [Main]::ResolveBuildDir((Join-Path -Path $this.ozoADLabDirectory -ChildPath "Builds"),"Windows Client","Client"),
                 (Join-Path -Path $this.downloadsDirectory -ChildPath "OZO-AD-Lab-Client.iso"),
                 (Join-Path -Path $this.ozoADLabDirectory  -ChildPath "Mount"),
                 (Join-Path -Path $this.ozoADLabDirectory  -ChildPath "ISO\OZO-AD-Lab-Client.iso"),
@@ -154,7 +154,7 @@ Class Main {
             # ShouldProcess confirms; build the server ISO from the label, build folder, Downloads path, mount folder, output path, WIM folder, source index and source ISO
             $this.ozoISOs.Add(([OzoISO]::new(
                 "OZO-AD-Lab-Server",
-                (Join-Path -Path $this.ozoADLabDirectory  -ChildPath "Builds\Server"),
+                [Main]::ResolveBuildDir((Join-Path -Path $this.ozoADLabDirectory -ChildPath "Builds"),"Windows Server","Server"),
                 (Join-Path -Path $this.downloadsDirectory -ChildPath "OZO-AD-Lab-Server.iso"),
                 (Join-Path -Path $this.ozoADLabDirectory  -ChildPath "Mount"),
                 (Join-Path -Path $this.ozoADLabDirectory  -ChildPath "ISO\OZO-AD-Lab-Server.iso"),
@@ -271,6 +271,18 @@ Class Main {
         }
         # Return the accounts
         return $Writers.ToArray()
+    }
+    # METHODS: ResolveBuildDir static method
+    static [String] ResolveBuildDir([String]$BuildsDir,[String]$Name,[String]$EarlierName) {
+        [String] $BuildDir = Join-Path -Path $BuildsDir -ChildPath $Name
+        [String] $EarlierDir = Join-Path -Path $BuildsDir -ChildPath $EarlierName
+        # Determine if only the folder with the earlier name exists, as in a lab folder made by an earlier version of the lab
+        If ((Test-Path -LiteralPath $BuildDir) -eq $false -And (Test-Path -LiteralPath $EarlierDir -PathType Container) -eq $true) {
+            # Only the earlier folder exists; return it
+            return $EarlierDir
+        }
+        # Folder exists, or neither does; return it, so validation reports a missing one
+        return $BuildDir
     }
     # METHODS: ResolveLabDir static method
     static [String] ResolveLabDir([Boolean]$Bound,[String]$Requested,[String]$DefaultDir,[String]$LegacyDir) {
