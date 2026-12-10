@@ -34,7 +34,7 @@ Small jobs, one at a time, each to a fresh copy (the global `CLAUDE.md`).
      `Main` can exit 0 under `-File` (`powershell-pitfalls.md`).
    - A relative `-LabPath` resolves against the process folder, not
      PowerShell's location.
-   - If the human confirms the pins: OZOLogger 1.2.1 (global `PINS.md`).
+   - Raise the pin to OZOLogger 1.2.1 (global `PINS.md`; confirmed).
 2. **PaulBlart:** `OzoPublicKey`, `[Main]::ResolveKeyPath` and `ReadKeyFile`,
    `OzoLinuxISO.CreateISO`, `OzoISOPatch`; a local symlink to a UNC key file
    is followed; and `extendedKeyUsage` on the relay's CA.
