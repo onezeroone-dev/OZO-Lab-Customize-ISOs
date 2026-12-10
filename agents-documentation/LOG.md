@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09, later (decisions made)
+
+- Agents: the consultant.
+- The human answered all nine questions: pinned versions, `-AD`/`-Linux`, `-LabPath`, opt-in relay and the rest (linux-isos plan, "Decisions"). The menu counts down 60 seconds, and Enter skips the wait.
+- Evidence that the stock ISOs ejected on Hyper-V: both DVD drives empty, and "File" ahead of the DVD in both boot orders. OZO-Linux-Lab-Install-VMs archived.
+
 ## 2026-12-09 (new repo; Linux ISO plans)
 
 - Agents: the consultant, Linny, Pshelly, PaulBlart.

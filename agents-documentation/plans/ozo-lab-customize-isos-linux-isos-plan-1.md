@@ -2,7 +2,7 @@
 
 **Status: decisions made (the human, 2026-12-09); not built.** Still to
 review: step 3a (Pshelly, Linny, PaulBlart). Where the text below still says
-one Enter, "Decisions" wins: **no keypress**. Written as a draft (Linny, 2026-12-09; PowerShell side by Pshelly
+one Enter, "Decisions" wins: **a 60-second countdown**. Written as a draft (Linny, 2026-12-09; PowerShell side by Pshelly
 and security review by PaulBlart the same day). The PowerShell isn't written.
 The ISO method was tried with throwaway prototypes: Linny's in Python, which
 booted, and Pshelly's in PowerShell, which didn't need to (see "Evidence").
@@ -17,7 +17,7 @@ the two Windows ones, as today, and two for the OZO Linux Lab:
 | `OZO-Lab-AlmaLinux.iso` | `AlmaLinux-10.3-x86_64-boot.iso` | `Builds\AlmaLinux` (OZO-Lab) |
 | `OZO-Lab-Debian.iso` | `debian-13.8.0-amd64-netinst.iso` | `Builds\Debian` (OZO-Lab) |
 
-A person boots one, presses Enter, and the install runs to the end. There's
+A person boots one, and after a 60-second countdown the install runs to the end. There's
 nothing to type on the boot line, and nothing comes from OZO's web server.
 
 **Rules (the human, 2026-12-09):** everything the ISOs need is in OZO-Lab's
@@ -33,8 +33,8 @@ first: the files in `Builds` install as they are.
 
 A booted lab ISO erases the first disk. So:
 
-- **The menu waits for Enter**, for ever (`timeout=-1`), like the Windows
-  ISOs' "Press any key". Its one entry says it erases the disk.
+- **The menu counts down 60 seconds** (`timeout=60`); Enter starts it at once
+  ("Decisions", 1). Its one entry says it erases the disk.
 - **The disk guards stay** in the kickstart and preseed. They're no
   protection against booting the right VM by mistake.
 - **The guards must also check for a Hyper-V VM** (PaulBlart P1, Medium; Linny
@@ -346,19 +346,25 @@ copy of the same file.
 
 ## Decisions (the human, 2026-12-09)
 
-1. **No keypress.** The Linux ISOs install untouched, because the ejection at
-   the end works; the human wanted one Enter only if it didn't. **Verified**
-   2026-12-09 on Hyper-V with the stock ISOs: both VMs' DVD drives were empty
-   after their installs (also in the checkpoints taken afterwards), and both
-   firmwares list the installed system ("File") ahead of the DVD, so a
-   finished VM starts from disk even with an ISO attached. The nested KVM
-   guest that came back to the menu isn't Hyper-V. **What that changes:**
-   - the menu starts its one entry by itself (a short timeout, not `-1`);
-   - nothing but the guards now protects a wrong machine, so **the Hyper-V
-     check (P1) must be built before the first no-keypress ISO**, and
-     PaulBlart looks at this change;
-   - the first Hyper-V install confirms that the *customized* ISOs eject too.
-     If they don't, the menu goes back to one Enter.
+1. **A 60-second countdown.** The menu's one entry starts by itself after 60
+   seconds; Enter starts it at once. The pause gives the operator a moment to
+   correct a mistaken boot. (The human first chose no keypress at all, then
+   this compromise the same day.)
+   - **Safe from a reinstall loop, Verified** 2026-12-09 on Hyper-V with the
+     stock ISOs: both VMs' DVD drives were empty after their installs, and
+     both firmwares list the installed system ("File") ahead of the DVD. The
+     nested KVM guest that came back to the menu isn't Hyper-V. The first
+     Hyper-V install confirms that the *customized* ISOs eject too.
+   - **The menu text says** which VM it's for, that it erases the disk, how
+     long is left, and how to stop it: turn the VM off. GRUB also stops
+     counting at most other keys (**Inferred**; Linny tests it, then the text
+     may say so).
+   - **No other menu entry.** A preseed in Debian's initrd loads on every
+     entry, so a "manual install" entry wouldn't be safe
+     (`claude/knowledge/linux-pitfalls.md`, "Installers").
+   - An unattended wrong machine still installs after a minute, so **the
+     Hyper-V check (P1) must be built before the first countdown ISO**. It
+     can't tell one Hyper-V VM from another. PaulBlart reviews this.
    The Windows ISOs keep "Press any key" (D10).
 2. **Pin the ISO versions, no bypass.** Version upgrades are coordinated for
    the Linux lab, as they are for Windows in the AD lab.
