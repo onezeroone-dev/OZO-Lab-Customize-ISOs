@@ -209,3 +209,23 @@ added, a test key, the preseed in the initrd and **no boot parameters**:
 Linny: preseed, relay script, checker. PaulBlart: items 4 and 5 first. Contesta:
 audit and official run. Pshelly: the CA import step in OZO-PowerShell-Module's
 live tests. Commela: item 8. The human: decision 1 and the reinstall.
+
+## PaulBlart's findings on the mail relay (2026-12-10)
+
+For Linny, before the relay CA is next built or imported:
+
+- **F2, Medium:** the published script (`claude/labs/ozo-linux-lab.md:475-497`)
+  still lacks this plan's P6 and EKU lines. If it stops after its line 477,
+  `ca.key` stays in `/tmp/tmp.*` and a rerun never shreds it. Without
+  `extendedKeyUsage=critical,serverAuth`, whoever holds the key can sign code
+  that the AD client trusts. **Verified** with .NET's `X509Chain` on
+  PowerShell 7: the EKU refuses code signing, e-mail and no-EKU certificates.
+- **F3, Low:** the planned CA check compares `openssl x509 -ext` output, which
+  shows only the extensions named, and reads only the file's first
+  certificate. Also compare the full list, expected exactly SKI, AKI,
+  basicConstraints, keyUsage, nameConstraints and extendedKeyUsage; require
+  one `BEGIN CERTIFICATE`; import that checked file.
+- **I4:** the *untrusted* test certificate (`ozo-linux-lab.md:500-505`) comes
+  out `CA:TRUE`: add `basicConstraints=critical,CA:FALSE`.
+- **Optional, the human's call (Pshelly):** remove the CA from the client when
+  the live test ends.

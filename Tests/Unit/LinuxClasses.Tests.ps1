@@ -1,4 +1,4 @@
-# Unit tests of the classes OzoISOPatch, OzoPublicKey and OzoLinuxISO on their own; the tests of whole runs of the script are in CustomizeISOs.Tests.ps1
+# Unit tests of the classes OzoISOBase, OzoISOPatch, OzoPublicKey and OzoLinuxISO on their own; the tests of whole runs of the script are in CustomizeISOs.Tests.ps1
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
     # Load the classes from a copy of the script without its #Requires lines
@@ -16,6 +16,113 @@ BeforeAll {
     }
     $script:Menu = [System.Text.Encoding]::ASCII.GetBytes("new menu`n")
     $script:Archive = [Byte[]](1..200)
+}
+
+Describe "OzoISOBase" {
+    Describe "Moving an ISO (PaulBlart F1)" {
+        BeforeEach {
+            # A folder with a space and wildcard characters
+            $Root = Join-Path -Path $TestDrive -ChildPath ("move " + [Guid]::NewGuid().Guid.Substring(0, 8) + " [1]")
+            ForEach ($Name in @("From", "To")) { $null = New-Item -ItemType Directory -Path (Join-Path -Path $Root -ChildPath $Name) }
+            $From = Join-Path -Path $Root -ChildPath "From\lab.iso"
+            $script:To = Join-Path -Path $Root -ChildPath "To\lab.iso"
+            [System.IO.File]::WriteAllText($From, "iso")
+            $ISO = [OzoISOBase]::new()
+            # Leave out the unblock and the permissions, as for a kept ISO that an earlier run prepared
+            $ISO.Prepared = $true
+        }
+        It "moves an ISO with <Method>" -ForEach @(@{ Method = "PublishISO" }, @{ Method = "MoveISO" }) {
+            If ($Method -eq "PublishISO") { $ISO.PublishISO($From, $script:To) | Should -BeTrue } Else { $ISO.MoveISO($From, $script:To, "") | Should -BeTrue }
+            [System.IO.File]::ReadAllText($script:To) | Should -Be "iso"
+            [System.IO.File]::Exists($From) | Should -BeFalse
+            $ISO.Published | Should -Be ($Method -eq "PublishISO")
+            $ISO.Messages.Count | Should -Be 0
+        }
+        It "regression: <Method> never moves an ISO into, or replaces, <Case> that has its name" -ForEach @(
+            ForEach ($Method in @("PublishISO", "MoveISO")) {
+                @{ Method = $Method; Case = "a folder" }
+                @{ Method = $Method; Case = "a junction" }
+                @{ Method = $Method; Case = "a junction that leads nowhere" }
+                @{ Method = $Method; Case = "a file" }
+            }
+        ) {
+            # Outside that folder, because Windows PowerShell 5.1 reads a junction's target as a wildcard pattern
+            $Elsewhere = Join-Path -Path $TestDrive -ChildPath ("elsewhere " + [Guid]::NewGuid().Guid.Substring(0, 8))
+            $null = New-Item -ItemType Directory -Path $Elsewhere
+            Switch ($Case) {
+                "a folder" { $null = New-Item -ItemType Directory -Path $script:To }
+                "a file" { [System.IO.File]::WriteAllText($script:To, "theirs") }
+                Default { $null = New-Item -ItemType Junction -Path $script:To -Value $Elsewhere }
+            }
+            If ($Case -eq "a junction that leads nowhere") { [System.IO.Directory]::Delete($Elsewhere) }
+            [String] $Message = "Failed to move the finished ISO from "
+            If ($Method -eq "PublishISO") {
+                $ISO.PublishISO($From, $script:To) | Should -BeFalse
+            } Else {
+                $ISO.MoveISO($From, $script:To, "") | Should -BeFalse
+                $Message = "Failed to move the custom ISO from "
+            }
+            [System.IO.File]::ReadAllText($From) | Should -Be "iso"
+            $ISO.Published | Should -BeFalse
+            $ISO.Messages.Count | Should -Be 1
+            $ISO.Messages[0] | Should -BeLike ($Message + "*\From\lab.iso to *\To\lab.iso with error *")
+            # Nothing reached the folder or the junction's target, and a file kept its content
+            If ([System.IO.File]::Exists($script:To) -eq $true) { [System.IO.File]::ReadAllText($script:To) | Should -Be "theirs" }
+            If ($Case -in @("a folder", "a junction")) { @([System.IO.Directory]::GetFileSystemEntries($script:To)).Count | Should -Be 0 }
+            # Remove a junction, so Pester's clean-up never follows it
+            If (([System.IO.File]::GetAttributes($script:To) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { [System.IO.Directory]::Delete($script:To) }
+        }
+    }
+    Describe "Writing an ISO to the disk" {
+        # Whether Windows really wrote it can't be seen from here, so the calls are checked in the script's text
+        It "regression: flushes a Linux ISO all the way to the disk after customizing it and before closing it" {
+            $Text = Get-Content -LiteralPath $script:ScriptPath -Raw
+            $Text | Should -Match '\$Patch\.Apply\(\$Definition,\$Menu,\$Archive\)\s+\$Target\.Flush\(\$true\)\s+\$Target\.Dispose\(\)'
+        }
+        It "regression: flushes a Windows ISO all the way to the disk, and only once oscdimg succeeded" {
+            $Text = Get-Content -LiteralPath $script:ScriptPath -Raw
+            $Text | Should -Match 'FlushFile\(\[String\]\$Path\) \{[^}]*\$Stream\.Flush\(\$true\)\s+\} Finally \{\s+\$Stream\.Dispose\(\)'
+            $Text | Should -Match '\} Else \{\s+# oscdimg succeeded;[^\r\n]*\s+\[OzoISOBase\]::FlushFile\(\$ciop\)'
+        }
+        It "changes nothing in the file, and lets go of it" {
+            $Path = Join-Path -Path $TestDrive -ChildPath "flush.iso"
+            [System.IO.File]::WriteAllText($Path, "iso")
+            [OzoISOBase]::FlushFile($Path)
+            [System.IO.File]::ReadAllText($Path) | Should -Be "iso"
+            [System.IO.File]::Delete($Path)
+        }
+        It "flushes a file that another program has open, as an antivirus scanner may" {
+            $Path = Join-Path -Path $TestDrive -ChildPath "scanned.iso"
+            [System.IO.File]::WriteAllText($Path, "iso")
+            $Scanner = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+            Try {
+                { [OzoISOBase]::FlushFile($Path) } | Should -Not -Throw
+            } Finally {
+                $Scanner.Dispose()
+            }
+        }
+    }
+    Describe "Folders for administrators only" {
+        It "says that an ACL with entries for only Administrators and SYSTEM, <Case>, is admin-only: <Expected>" -ForEach @(
+            @{ Case = "protected from inheritance"; Protected = $true; Expected = $true }
+            @{ Case = "but not protected, so the folder above can add entries"; Protected = $false; Expected = $false }
+        ) {
+            $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+            $Security.SetAccessRuleProtection($Protected, $false)
+            ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "Allow")) }
+            [OzoISOBase]::TestAdminOnlyAcl($Security) | Should -Be $Expected
+        }
+        It "refuses to create a folder where <Case> already exists" -ForEach @(
+            @{ Case = "a folder"; Type = "Directory" }
+            @{ Case = "a file"; Type = "File" }
+        ) {
+            $Path = Join-Path -Path $TestDrive -ChildPath ("existing " + $Type)
+            $null = New-Item -ItemType $Type -Path $Path
+            $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+            # Expect the whole message, because .NET's own error for a file also says "already exists"
+            { [OzoISOBase]::NewDirectoryWithSecurity($Path, $Security) } | Should -Throw -ExpectedMessage ([WildcardPattern]::Escape("'" + $Path + "' already exists"))
+        }
+    }
 }
 
 Describe "OzoISOPatch" {
@@ -78,21 +185,26 @@ Describe "OzoISOPatch" {
         $Stream.Length | Should -Be $Length
     }
     It "fails the check after <Case>" -ForEach @(
-        @{ Case = "one other byte changed"; Offset = 63500; Message = "*unexpected place*" }
-        @{ Case = "a byte of the archive changed"; Offset = 81925; Message = "*archive is wrong*" }
-        @{ Case = "a byte of the menu in the directory changed"; Offset = 55298; Message = "*boot menu is wrong*" }
-        @{ Case = "a byte of the hidden menu changed"; Offset = 61550; Message = "*boot menu is wrong*" }
-        @{ Case = "the primary volume's size changed"; Offset = 32848; Message = "*damaged*" }
+        @{ Case = "one other byte changed"; Offsets = @(63500); Message = "*unexpected place*" }
+        @{ Case = "a byte of the archive changed"; Offsets = @(81925); Message = "*archive is wrong*" }
+        @{ Case = "a byte of the menu in the directory changed"; Offsets = @(55298); Message = "*boot menu is wrong*" }
+        @{ Case = "a byte of the hidden menu changed"; Offsets = @(61550); Message = "*boot menu is wrong*" }
+        @{ Case = "the primary volume's size changed in one byte order"; Offsets = @(32848); Message = "*damaged*" }
+        @{ Case = "the primary volume's size changed in both byte orders"; Offsets = @(32848, 32855); Message = "*wrong size*" }
+        @{ Case = "the Joliet volume's size changed in both byte orders"; Offsets = @(36944, 36951); Message = "*wrong size*" }
+        @{ Case = "the file's start changed in both byte orders in both trees"; Offsets = @(65606, 65613, 67654, 67661); Message = "*archive is wrong*" }
     ) {
         $Image = New-OZOTestISO
         $Stream = New-TestStream -Image $Image
         $Patch = [OzoISOPatch]::new($Stream)
         $Definition = New-OZOTestDefinition -Image $Image
         $Patch.Apply($Definition, $script:Menu, $script:Archive)
-        $Stream.Position = $Offset
-        $Byte = $Stream.ReadByte()
-        $Stream.Position = $Offset
-        $Stream.WriteByte($Byte -bxor 1)
+        ForEach ($Offset in $Offsets) {
+            $Stream.Position = $Offset
+            $Byte = $Stream.ReadByte()
+            $Stream.Position = $Offset
+            $Stream.WriteByte($Byte -bxor 1)
+        }
         { $Patch.Verify($Definition, $script:Menu, $script:Archive) } | Should -Throw -ExpectedMessage $Message
     }
     It "fails the check when a sector is added at the end" {
@@ -153,29 +265,82 @@ Describe "The table of Linux ISOs" {
     BeforeAll {
         $script:Definitions = [OzoLinuxISO]::GetDefinitions()
     }
-    It "pins both source ISOs by SHA-256, and names the ISOs, the source files and the archive's entries" {
-        ($script:Definitions | ForEach-Object { $_.Label + "|" + $_.SourceName + "|" + $_.SHA256 + "|" + (@($_.Files.Keys) -join ",") + "|" + $_.MenuCount }) | Should -Be @(
-            "OZO-Linux-Lab-AlmaLinux|almalinux.iso|d842df0dca98a3bf79c84cfcce49505ba7a7f56f03dcb02639b8377410154f4d|ks.cfg|2",
-            "OZO-Linux-Lab-Debian|debian.iso|3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e|preseed.cfg|1"
+    It "pins both source ISOs by SHA-256, and names the ISOs, the source files, the archive's entries and the build folders" {
+        ($script:Definitions | ForEach-Object { $_.Label + "|" + $_.SourceName + "|" + $_.SHA256 + "|" + (@($_.Files.Keys) -join ",") + "|" + $_.MenuCount + "|" + $_.BuildFolder + "|" + $_.SourceTitle }) | Should -BeExactly @(
+            "OZO-Linux-Lab-AlmaLinux|almalinux.iso|d842df0dca98a3bf79c84cfcce49505ba7a7f56f03dcb02639b8377410154f4d|ks.cfg|2|AlmaLinux|AlmaLinux-10.3-x86_64-boot.iso",
+            "OZO-Linux-Lab-Debian|debian.iso|3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e|preseed.cfg|1|Debian|debian-13.8.0-amd64-netinst.iso"
         )
+    }
+    It "replaces the boot menu that UEFI reads, in both directory trees" {
+        ($script:Definitions | ForEach-Object { ($_.MenuPaths.Primary -join "/") + "|" + ($_.MenuPaths.Joliet -join "/") }) | Should -BeExactly @("EFI/BOOT/GRUB.CFG;1|EFI/BOOT/grub.cfg", "BOOT/GRUB/GRUB.CFG;1|boot/grub/grub.cfg")
     }
     It "points at the archive a file that neither UEFI nor BIOS reads" {
         ($script:Definitions | ForEach-Object { ($_.ArchivePaths.Primary -join "/") + "|" + ($_.ArchivePaths.Joliet -join "/") }) | Should -Be @("BOOT/GRUB2/I386_PC/CONFIG.H;1|boot/grub2/i386-pc/config.h", "ISOLINUX/WIN32_LO.INI;1|isolinux/win32-loader.ini")
     }
-    It "writes <Label>'s boot line <Case>" -ForEach @(
-        @{ Label = "AlmaLinux"; Index = 0; Case = "with no key"; HasKey = $false; Size = 1600; Line = "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg quiet`n`tinitrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h`n}`n" }
-        @{ Label = "AlmaLinux"; Index = 0; Case = "with a key"; HasKey = $true; Size = 1600; Line = "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ozo.rootkey=1 quiet`n`tinitrdefi " }
-        @{ Label = "Debian"; Index = 1; Case = "with no key"; HasKey = $false; Size = 6115; Line = "`tlinux /install.amd/vmlinuz priority=critical vga=788 --- quiet`n`tinitrd /install.amd/initrd.gz /isolinux/win32-loader.ini`n}`n" }
-        @{ Label = "Debian"; Index = 1; Case = "with a key"; HasKey = $true; Size = 6115; Line = "`tlinux /install.amd/vmlinuz priority=critical vga=788 ozo.rootkey=1 --- quiet`n`tinitrd " }
+    It "writes the whole of <Label>'s boot menu, and nothing else, <Case>" -ForEach @(
+        @{ Label = "AlmaLinux"; Index = 0; Case = "with no key"; HasKey = $false; Size = 1600; Lines = @(
+            "set default=0",
+            "set timeout_style=menu",
+            "set timeout=60",
+            "insmod efi_gop",
+            "insmod efi_uga",
+            "insmod all_video",
+            "set gfxpayload=keep",
+            "search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'",
+            "menuentry 'Erase disk and install OZO Linux Lab AlmaLinux (turn VM off to stop)' {",
+            "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg quiet",
+            "`tinitrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h",
+            "}",
+            ""
+        ) }
+        @{ Label = "AlmaLinux"; Index = 0; Case = "with a key"; HasKey = $true; Size = 1600; Lines = @(
+            "set default=0",
+            "set timeout_style=menu",
+            "set timeout=60",
+            "insmod efi_gop",
+            "insmod efi_uga",
+            "insmod all_video",
+            "set gfxpayload=keep",
+            "search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'",
+            "menuentry 'Erase disk and install OZO Linux Lab AlmaLinux (turn VM off to stop)' {",
+            "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ozo.rootkey=1 quiet",
+            "`tinitrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h",
+            "}",
+            ""
+        ) }
+        @{ Label = "Debian"; Index = 1; Case = "with no key"; HasKey = $false; Size = 6115; Lines = @(
+            "set default=0",
+            "set timeout_style=menu",
+            "set timeout=60",
+            "insmod efi_gop",
+            "insmod efi_uga",
+            "insmod all_video",
+            "set gfxpayload=keep",
+            "menuentry 'Erase disk and install OZO Linux Lab Debian (turn VM off to stop)' {",
+            "`tlinux /install.amd/vmlinuz priority=critical vga=788 --- quiet",
+            "`tinitrd /install.amd/initrd.gz /isolinux/win32-loader.ini",
+            "}",
+            ""
+        ) }
+        @{ Label = "Debian"; Index = 1; Case = "with a key"; HasKey = $true; Size = 6115; Lines = @(
+            "set default=0",
+            "set timeout_style=menu",
+            "set timeout=60",
+            "insmod efi_gop",
+            "insmod efi_uga",
+            "insmod all_video",
+            "set gfxpayload=keep",
+            "menuentry 'Erase disk and install OZO Linux Lab Debian (turn VM off to stop)' {",
+            "`tlinux /install.amd/vmlinuz priority=critical vga=788 ozo.rootkey=1 --- quiet",
+            "`tinitrd /install.amd/initrd.gz /isolinux/win32-loader.ini",
+            "}",
+            ""
+        ) }
     ) {
+        # Compare every line, because the menu erases the disk and GRUB uses the last value it reads: a second timeout or default anywhere would undo the 60-second countdown
         $Text = [System.Text.Encoding]::ASCII.GetString([OzoLinuxISO]::GetMenu($script:Definitions[$Index], $HasKey))
-        $Text | Should -MatchExactly ([Regex]::Escape($Line))
-        # One entry, a 60-second countdown, no carriage return, nothing left to replace, and it fits where the distribution's menu is
-        [Regex]::Matches($Text, "menuentry ").Count | Should -Be 1
-        $Text | Should -MatchExactly "(?m)^menuentry 'Erase disk and install OZO Linux Lab $Label \(turn VM off to stop\)' \{$"
-        $Text | Should -MatchExactly "^set default=0`nset timeout_style=menu`nset timeout=60`n"
-        $Text | Should -Not -Match "`r|<|\?|rd\.live\.check"
-        ([Regex]::Matches($Text, "ozo\.rootkey=1").Count -eq 1) | Should -Be $HasKey
+        $Text | Should -BeExactly ($Lines -join "`n")
+        # It fits where the distribution's menu is
         $Text.Length | Should -BeLessOrEqual $Size
     }
     It "finds AlmaLinux's files by the volume label in its own menu" {
@@ -282,13 +447,16 @@ Describe "OzoPublicKey" {
         @{ Case = "a field left over"; Build = { New-OZOTestKey -Extra ([Byte[]]@(0, 0, 0, 1, 1)) }; Message = "line 1 is damaged*" }
         @{ Case = "a field longer than the key"; Build = { "ssh-ed25519 " + [Convert]::ToBase64String([Byte[]]@(255, 255, 255, 255, 1)) }; Message = "line 1 is damaged*" }
         @{ Case = "an Ed25519 key one byte short"; Build = { New-OZOTestKey -Fields (, [Byte[]](1..31)) }; Message = "line 1 is damaged*" }
+        @{ Case = "an Ed25519 key one byte too long"; Build = { New-OZOTestKey -Fields (, [Byte[]](1..33)) }; Message = "line 1 is damaged*" }
         @{ Case = "an ECDSA key on the wrong curve"; Build = { New-OZOTestKey -Type "ecdsa-sha2-nistp256" -Fields @([System.Text.Encoding]::ASCII.GetBytes("nistp384"), [Byte[]](@(4) + (1..64))) }; Message = "line 1 is damaged*" }
         @{ Case = "a compressed ECDSA point"; Build = { New-OZOTestKey -Type "ecdsa-sha2-nistp256" -Fields @([System.Text.Encoding]::ASCII.GetBytes("nistp256"), [Byte[]](@(2) + (1..64))) }; Message = "line 1 is damaged*" }
+        @{ Case = "an ECDSA point one byte short, on the right curve"; Build = { New-OZOTestKey -Type "ecdsa-sha2-nistp256" -Fields @([System.Text.Encoding]::ASCII.GetBytes("nistp256"), [Byte[]](@(4) + (1..63))) }; Message = "line 1 is damaged*" }
         @{ Case = "an RSA key of 1024 bits"; Build = { New-OZOTestKey -Type "ssh-rsa" -Bits 1024 }; Message = "line 1 is an RSA key of 1024 bits*" }
         @{ Case = "an RSA key of 16392 bits"; Build = { (New-OZOTestKey -Type "ssh-rsa" -Bits 16392) }; Message = "line 1 is an RSA key of 16392 bits*" }
         @{ Case = "an RSA key with a negative modulus"; Build = { New-OZOTestKey -Type "ssh-rsa" -Fields @([Byte[]]@(1, 0, 1), [Byte[]](@(128) + (@(255) * 383))) }; Message = "line 1 is damaged*" }
         @{ Case = "an RSA key with a needless zero"; Build = { New-OZOTestKey -Type "ssh-rsa" -Fields @([Byte[]]@(1, 0, 1), [Byte[]](@(0, 1) + (@(255) * 383))) }; Message = "line 1 is damaged*" }
         @{ Case = "an RSA key with exponent 1"; Build = { New-OZOTestKey -Type "ssh-rsa" -Fields @([Byte[]]@(1), [Byte[]](@(1) + (@(255) * 383))) }; Message = "line 1 is damaged*" }
+        @{ Case = "an RSA key with an even exponent"; Build = { New-OZOTestKey -Type "ssh-rsa" -Fields @([Byte[]]@(1, 0, 2), [Byte[]](@(1) + (@(255) * 383))) }; Message = "line 1 is damaged*" }
         @{ Case = "an RSA key with an even modulus"; Build = { New-OZOTestKey -Type "ssh-rsa" -Fields @([Byte[]]@(3), [Byte[]](@(1) + (@(254) * 383))) }; Message = "line 1 is damaged*" }
         @{ Case = "UTF-16BE"; Build = { ([String][Char]0) + "s" + ([String][Char]0) + "MARKER" }; Message = "line 1 isn't*" }
     ) {

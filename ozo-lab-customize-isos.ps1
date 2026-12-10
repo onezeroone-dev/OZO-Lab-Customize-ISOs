@@ -32,13 +32,13 @@
 
     The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds.
 
-    The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
+    The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
 
     A finished ISO that can't be saved in your Downloads folder is kept in the lab's ISO folder, and the script says where it is and why. The next run tries again to save it, without building it again, so it doesn't have any changes made since to the build folder. That run refuses if accounts other than administrators can change the lab folder or its ISO folder, or if your Downloads folder already has an ISO with that name.
 
     The script writes its messages through OZOLogger. It exits with 0 when every ISO it was asked to build was built, was saved from an earlier run, or was skipped because it already existed, and 1 otherwise, including when an unexpected error stops it.
     .PARAMETER LabPath
-    Specifies the lab folder that ozo-lab-implement-prerequisites -Customization creates. The aliases are OZOLabDir and OZOADLabDir. If you don't give it, the script uses $Env:SystemDrive\ozo-lab, or $Env:SystemDrive\ozo-ad-lab from earlier versions if only that folder exists. A folder you give is used exactly, without that fallback; a relative path starts from PowerShell's current location.
+    Specifies the lab folder that ozo-lab-implement-prerequisites -Customization creates. The aliases are OZOLabDir and OZOADLabDir. If you don't give it, the script uses $Env:SystemDrive\ozo-lab, or $Env:SystemDrive\ozo-ad-lab from earlier versions if only that folder exists. A folder you give is used exactly, without that fallback; a relative path starts from PowerShell's current location. It must be on this computer, not on the network.
     .PARAMETER AD
     Builds the two Windows ISOs for the Active Directory lab. With neither -AD nor -Linux, or with both, the script builds all four ISOs.
     .PARAMETER Linux
@@ -172,11 +172,22 @@ Class Main {
         # Determine if the lab folder was given; resolve it to a full path first, because .NET and other programs don't know PowerShell's location or drives
         If ($DirBound -eq $true) {
             [String] $GivenPath = $LabPath
-            $LabPath = [Main]::ResolveFilePath($GivenPath,$Cmdlet)
-            # Determine if it wasn't resolved
-            If ([String]::IsNullOrEmpty($LabPath) -eq $true) {
-                # Path isn't valid; log the refusal, set the exit code and build nothing
-                $this.ozoLogger.Write(("The lab folder '" + $GivenPath + "', given with -LabPath, can't be used, because it isn't the path of a folder on a drive that exists. No ISO was built."),"Error")
+            [String] $Reason = ""
+            # Determine if it is on the network, before anything touches it, or wasn't resolved, or leads to the network once resolved
+            If ([Main]::TestNetworkPath($GivenPath) -eq $true) {
+                $Reason = "it must be on this computer, not on the network"
+            } Else {
+                $LabPath = [Main]::ResolveFilePath($GivenPath,$Cmdlet)
+                If ([String]::IsNullOrEmpty($LabPath) -eq $true) {
+                    $Reason = "it isn't the path of a folder on a drive that exists"
+                } ElseIf ([Main]::TestNetworkPath($LabPath) -eq $true) {
+                    $Reason = "it must be on this computer, not on the network"
+                }
+            }
+            # Determine if there is a reason not to use it
+            If ([String]::IsNullOrEmpty($Reason) -eq $false) {
+                # Path can't be used; log the refusal, set the exit code and build nothing
+                $this.ozoLogger.Write(("The lab folder '" + $GivenPath + "', given with -LabPath, can't be used, because " + $Reason + ". No ISO was built."),"Error")
                 $this.ExitCode = 1
                 $this.ozoLogger.Write("Process complete.","Information")
                 return
@@ -366,6 +377,11 @@ Class Main {
         }
         return ""
     }
+    # METHODS: TestNetworkPath static method
+    static [Boolean] TestNetworkPath([String]$Path) {
+        # Return whether the path is a network (UNC) or device path, or starts with the letter of a network drive, without touching what it leads to
+        return ($Path -match '(^|::)[\\/]{2}' -Or ($Path -match '^[A-Za-z]:' -And [System.IO.DriveInfo]::new($Path.Substring(0,1)).DriveType -eq [System.IO.DriveType]::Network))
+    }
     # METHODS: ResolveKeyPath static method
     static [String] ResolveKeyPath([String]$Path,[System.Management.Automation.PSCmdlet]$Cmdlet) {
         # Determine if the path is empty, as from a variable that isn't set; refuse it, rather than build without a key
@@ -373,11 +389,11 @@ Class Main {
         # Determine if it looks like a key rather than a path
         If ($Path -match '^\s*(ssh-|ecdsa-sha2-|sk-)[^ ]+ |(^|\s)AAAA[A-Za-z0-9+/]{8}|-----|PuTTY-User|[\r\n]|[A-Za-z0-9+/=]{100}') { [OzoPublicKey]::Refuse("-PublicKeyPath takes the path of a file, not the key itself") }
         # Determine if it is a network (UNC) or device path; reading one would send the elevated account's credentials to that computer, so refuse it before anything touches it
-        If ($Path -match '(^|::)[\\/]{2}') { [OzoPublicKey]::Refuse("the file must be on this computer, not on the network") }
+        If ([Main]::TestNetworkPath($Path) -eq $true) { [OzoPublicKey]::Refuse("the file must be on this computer, not on the network") }
         [String] $FullPath = [Main]::ResolveFilePath($Path,$Cmdlet)
         # Determine if it wasn't resolved, or leads to another computer through a drive
         If ([String]::IsNullOrEmpty($FullPath) -eq $true) { [OzoPublicKey]::Refuse("the path isn't valid") }
-        If ($FullPath -match '^[\\/]{2}' -Or [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($FullPath)).DriveType -eq [System.IO.DriveType]::Network) { [OzoPublicKey]::Refuse("the file must be on this computer, not on the network") }
+        If ([Main]::TestNetworkPath($FullPath) -eq $true) { [OzoPublicKey]::Refuse("the file must be on this computer, not on the network") }
         # Return
         return $FullPath
     }
@@ -512,6 +528,28 @@ Class OzoISOBase {
         # Return the SIDs
         return $Sids.ToArray()
     }
+    # METHODS: TestDownloadMark static method
+    static [Boolean] TestDownloadMark([String]$Path) {
+        # Return whether the file has a Zone.Identifier stream, which Windows adds to a file that came from the internet or another computer
+        Try {
+            $null = Get-Item -LiteralPath $Path -Stream "Zone.Identifier" -Force -ErrorAction Stop
+            return $true
+        } Catch {
+            # File has no mark, or it can't be read; return false
+            return $false
+        }
+    }
+    # METHODS: FlushFile static method
+    static [Void] FlushFile([String]$Path) {
+        # Make Windows write a file that another program created to the disk; others may have it open, as an antivirus scanner may
+        $Stream = [System.IO.File]::Open($Path,[System.IO.FileMode]::Open,[System.IO.FileAccess]::Write,[System.IO.FileShare]::ReadWrite)
+        # Try to write it, and close it in Finally
+        Try {
+            $Stream.Flush($true)
+        } Finally {
+            $Stream.Dispose()
+        }
+    }
     # METHODS: NewDirectoryWithSecurity static method
     static [Void] NewDirectoryWithSecurity([String]$Path,[System.Security.AccessControl.DirectorySecurity]$Security) {
         # Determine if the path already exists; the .NET methods return an existing folder without applying the ACL, so the folder must be new
@@ -539,10 +577,18 @@ Class OzoISOBase {
         } ElseIf ($InLab -eq $true) {
             # Only the kept ISO exists; try again to save it
             $this.SaveKeptISO($OutputPath,$MovePath,$OperatorSid)
-        } ElseIf ($InDownloads -eq $true -And $this.TestDownloadsFolder($MovePath) -eq $true -And $this.UnblockISO($MovePath,"which already exists from an earlier run","run {0}, or move or delete it and run this script again") -eq $true) {
-            # ISO exists in Downloads, the folder isn't a link that the elevated unblock could follow, and the ISO is unblocked, which is harmless to repeat; record it as skipped, so a rerun isn't a failure
-            $this.Messages.Add(("Skipped, because " + $MovePath + " already exists; to build it again, move or delete it"))
-            $this.Skipped = $true
+        } ElseIf ($InDownloads -eq $true -And $this.TestDownloadsFolder($MovePath) -eq $true) {
+            # ISO exists in Downloads, and the folder isn't a link that the elevated unblock could follow; determine if the ISO is marked as downloaded, before unblocking it removes the mark; this script's own ISOs never are, so warn, but carry on, because a colleague may have built it (D16)
+            If ([OzoISOBase]::TestDownloadMark($MovePath) -eq $true) {
+                # ISO is marked; record a warning
+                $this.Warnings.Add(($MovePath + " already exists and is marked as downloaded from the internet or another computer. This run didn't build or check it, so use it only if you trust where it came from"))
+            }
+            # Determine if the ISO is unblocked, which is harmless to repeat
+            If ($this.UnblockISO($MovePath,"which already exists from an earlier run","run {0}, or move or delete it and run this script again") -eq $true) {
+                # ISO is unblocked; record it as skipped, so a rerun isn't a failure
+                $this.Messages.Add(("Skipped, because " + $MovePath + " already exists; to build it again, move or delete it"))
+                $this.Skipped = $true
+            }
         }
         # Return whether it exists; one that couldn't be saved or unblocked isn't marked skipped, so the run exits with 1
         return ($InDownloads -eq $true -Or $InLab -eq $true)
@@ -721,9 +767,9 @@ Class OzoISOBase {
     }
     # METHODS: PublishISO method
     Hidden [Boolean] PublishISO($PartialPath,$CustomISOOutputPath) {
-        # Try to move the finished ISO to the lab's ISO folder; the move fails rather than replace a file that appeared there, and is a rename, because Mount and ISO are on one volume, so an interrupted run never leaves part of an ISO there (keep it so; the next run saves what it finds there)
+        # Try to move the finished ISO to the lab's ISO folder; the move fails if a file, folder or link with the ISO's name appeared there (Move-Item would move the ISO into a folder or junction; PaulBlart F1), and is a rename, because Mount and ISO are on one volume, so an interrupted run never leaves part of an ISO there (keep it so; the next run saves what it finds there)
         Try {
-            Move-Item -LiteralPath $PartialPath -Destination $CustomISOOutputPath -ErrorAction Stop
+            [System.IO.File]::Move($PartialPath,$CustomISOOutputPath)
             # Success; record it, so the run reports where the ISO is if it can't be saved in the Downloads folder
             $this.Published = $true
         } Catch {
@@ -750,9 +796,9 @@ Class OzoISOBase {
         If (($this.Prepared -eq $false -And ($this.UnblockISO($CustomISOOutputPath,"before moving it to your Downloads folder","run this script again") -eq $false -Or $this.SecureISO($CustomISOOutputPath,$OperatorSid) -eq $false)) -Or $this.TestDownloadsFolder($CustomISOMovePath) -eq $false) {
             return $false
         }
-        # Try to move the ISO to the Downloads folder; the move fails rather than replace a file that appeared there, and a move on one volume keeps the permissions just set
+        # Try to move the ISO to the Downloads folder; the move fails if a file, folder or link with the ISO's name appeared there (Move-Item would move the ISO into a folder or junction; PaulBlart F1), and a move on one volume keeps the permissions just set
         Try {
-            Move-Item -LiteralPath $CustomISOOutputPath -Destination $CustomISOMovePath -ErrorAction Stop
+            [System.IO.File]::Move($CustomISOOutputPath,$CustomISOMovePath)
         } Catch {
             # Failure; record it
             $this.Messages.Add(("Failed to move the custom ISO from " + $CustomISOOutputPath + " to " + $CustomISOMovePath + " with error " + $_))
@@ -1162,6 +1208,9 @@ Class OzoISO : OzoISOBase {
                 # oscdimg failed; record the exit code
                 $this.Messages.Add(("oscdimg failed with exit code " + $Process.ExitCode + " while creating " + $ciop))
                 $Return = $false
+            } Else {
+                # oscdimg succeeded; make Windows write the ISO to the disk, because an ISO in the lab's ISO folder counts as finished, so it must survive a power cut
+                [OzoISOBase]::FlushFile($ciop)
             }
             # Success
         } Catch {
@@ -1393,9 +1442,10 @@ Class OzoLinuxISO : OzoISOBase {
                 $this.Messages.Add(($SourcePath + " isn't " + $Definition.SourceTitle + ", the only version this script can customize (its SHA-256 is " + $Hash + " instead of " + $Definition.SHA256 + "); replace it with that version, or delete it and run ozo-lab-implement-prerequisites -Customization, which downloads it"))
                 return $false
             }
-            # Customize the copy, close it, then open it again and check it
+            # Customize the copy, make Windows write it to the disk, close it, then open it again and check it; an ISO in the lab's ISO folder counts as finished, so it must survive a power cut
             [OzoISOPatch] $Patch = [OzoISOPatch]::new($Target)
             $Patch.Apply($Definition,$Menu,$Archive)
+            $Target.Flush($true)
             $Target.Dispose()
             $Target = [System.IO.File]::Open($PartialPath,[System.IO.FileMode]::Open,[System.IO.FileAccess]::Read,[System.IO.FileShare]::Read)
             $Patch.Stream = $Target

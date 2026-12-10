@@ -23,6 +23,12 @@ Older entries below use the old script name, `-OZOADLabDir` and pre-rename line 
 - **Nothing in `OzoPublicKey` passes the file's content to a cmdlet:** module logging (event 4103) would record it.
 - **Tests:** `Tests/Support/OZOTestISO.ps1` writes a 40-sector ISO from the standard and generates keys at run time. Dot-sourcing the same script copy that other tests run with `&` made a later run fail with "Unable to cast object of type 'OzoLinuxISO' to type 'OzoISOBase'" (**Observed**, Pester 6.2, 7), so dot-sourcing tests use `classes.ps1`. Running the script three times in one session with `&` works on both editions (Verified).
 
+## The D16 fixes (Pshelly, 2026-12-10)
+
+- **Tests:** most tests run a copy of the script that moves ISOs with `Move-Item`, so it can be mocked; the real `[System.IO.File]::Move` calls are tested in `LinuxClasses.Tests.ps1` ("Moving an ISO"), with real folders and junctions. `network.ps1` is a copy that takes fixed drives for network drives, because a network drive can't be faked.
+- **What the tests can't show:** whether `Flush($true)` reached the disk. The calls are checked in the script's text.
+- **The download warning (F4) shows once:** the skip unblocks the ISO, which removes the mark, so the next run has nothing to warn about.
+
 ## Architecture and key facts
 
 - Version 1.0.1 (`PSScriptInfo` and CHANGELOG agree). `#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.7.0"},OZOLogger -Version 5.1 -RunAsAdministrator`. The only script in the family with `#Requires -Version`. **Verified**.

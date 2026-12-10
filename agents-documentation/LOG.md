@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (Contesta's audit, and the tests she asked for)
+
+- Agents: the consultant, Contesta, Pshelly.
+- Contesta: green and sound at 322. 116 mutants, on 7 only: 71 killed, 45 survived. Pshelly added 14 tests and tightened others; no script change; 336/336 on 7 and 5.1. Not audited yet.
+- **Survived, now killed (16):** P05b P05c P06a P29a P29b P29d P30; K05 K07 K09; X05a X21 X29; I01; R18 R29. Pshelly rewrote these mutants from the descriptions, on 7.
+- **Survived, fine as they are (29):** ISO-structure guards, reachable only on an ISO other than the pinned one (add P11 and P12 cases when the pins next move): P08a P10a P10b P10c P11a P11b P11c P11d P12a P12b P12c P13 P16 P17 P21b. Equivalent or minor: P06b P09 P32; K03 K14 K15a K15b K15c K20 K26; X31; N01 N05; R31.
+
 ## 2026-12-10 (kept ISOs, small fixes, security review)
 
 - Agents: the consultant, Pshelly (two copies), PaulBlart.
