@@ -7,18 +7,26 @@ BeforeAll {
     If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -eq $true) {
         throw "Run the unit tests in a session that isn't elevated."
     }
+    . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
     # Parse the script and write a copy without its #Requires lines, so it runs unelevated and without the OZO modules
-    $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-ad-lab-customize-isos.ps1")).ProviderPath
+    $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $script:ParseErrors = $null
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:ScriptPath, [ref]$null, [ref]$script:ParseErrors)
     $script:Text = Get-Content -LiteralPath $script:ScriptPath -Raw
     $Folder = Join-Path -Path $TestDrive -ChildPath "ScriptUnderTest"
     $null = New-Item -ItemType Directory -Path $Folder -Force
-    $script:ScriptUnderTest = Join-Path -Path $Folder -ChildPath "ozo-ad-lab-customize-isos.ps1"
+    $script:ScriptUnderTest = Join-Path -Path $Folder -ChildPath "ozo-lab-customize-isos.ps1"
     # Record the ACL that the staging folder is created with, and create it with one the unelevated test account can use; an unelevated account can't write into an admin-only folder, and the real creation method still runs
-    $Create = '[OzoISO]::NewDirectoryWithSecurity($StagingDir,[OzoISO]::NewAdminOnlySecurity())'
+    $Create = '[OzoISOBase]::NewDirectoryWithSecurity($StagingDir,[OzoISOBase]::NewAdminOnlySecurity())'
     If ($script:Text.IndexOf($Create) -lt 0) { throw "The script no longer creates its staging folder as the tests expect; update the test copy." }
-    Set-Content -LiteralPath $script:ScriptUnderTest -Value (($script:Text -replace '(?m)^#Requires .*\r?$', '').Replace($Create, '[OzoISO]::NewDirectoryWithSecurity($StagingDir,(Get-OZOTestStagingSecurity -Path $StagingDir -Requested ([OzoISO]::NewAdminOnlySecurity())))')) -Encoding Ascii
+    # Replace the table of Linux ISOs with one of the tiny test ISOs, whose hashes the tests know
+    $Table = 'ForEach ($Definition in [OzoLinuxISO]::GetDefinitions()) {'
+    If ($script:Text.IndexOf($Table) -lt 0) { throw "The script no longer reads its table of Linux ISOs as the tests expect; update the test copy." }
+    $null = New-Item -Path "Function:\global:Get-OZOTestLinuxTable" -Force -Value { $global:OZOTestLinuxTable }
+    Set-Content -LiteralPath $script:ScriptUnderTest -Value (($script:Text.Replace($Table, 'ForEach ($Definition in (Get-OZOTestLinuxTable)) {') -replace '(?m)^#Requires .*\r?$', '').Replace($Create, '[OzoISOBase]::NewDirectoryWithSecurity($StagingDir,(Get-OZOTestStagingSecurity -Path $StagingDir -Requested ([OzoISOBase]::NewAdminOnlySecurity())))')) -Encoding Ascii
+    # Keep a second copy for the tests that dot-source it; dot-sourcing the copy that other tests run would define its classes again and mix the two sets
+    $script:ClassesUnderTest = Join-Path -Path $Folder -ChildPath "classes.ps1"
+    Copy-Item -LiteralPath $script:ScriptUnderTest -Destination $script:ClassesUnderTest
     # Get-OZOTestStagingSecurity function; records the requested ACL and returns one owned by, and giving full control to, the test account
     $global:OZOTestStaging = [System.Collections.Generic.List[PSCustomObject]]::new()
     $null = New-Item -Path "Function:\global:Get-OZOTestStagingSecurity" -Force -Value {
@@ -83,18 +91,18 @@ AfterAll {
     $Env:SystemDrive = $script:RealEnvironment.SystemDrive
     ${Env:ProgramFiles(x86)} = $script:RealEnvironment.ProgramFilesX86
     ForEach ($Name in $global:OZOTestStubNames) { Remove-Item -Path ("Function:\global:" + $Name) -ErrorAction SilentlyContinue }
-    Remove-Item -Path "Function:\global:Get-OZOTestStagingSecurity" -ErrorAction SilentlyContinue
-    Remove-Variable -Name OZOTestStubNames, OZOTestLog, OZOTestExitCode, OZOTestAttached, OZOTestMountVol, OZOTestMountAcl, OZOTestStaging, OZOTestRoboCopy, OZOTestRoboExit, OZOTestOrder -Scope Global -ErrorAction SilentlyContinue
+    Remove-Item -Path "Function:\global:Get-OZOTestStagingSecurity", "Function:\global:Get-OZOTestLinuxTable" -ErrorAction SilentlyContinue
+    Remove-Variable -Name OZOTestStubNames, OZOTestLog, OZOTestExitCode, OZOTestAttached, OZOTestMountVol, OZOTestMountAcl, OZOTestStaging, OZOTestRoboCopy, OZOTestRoboExit, OZOTestOrder, OZOTestLinuxTable -Scope Global -ErrorAction SilentlyContinue
 }
 
 Describe "Script file" {
     It "parses without errors" {
         $script:ParseErrors | Should -BeNullOrEmpty
     }
-    It "has version 1.1.0, its existing GUID, the One Zero One author address and the GPL-2.0-only copyright line" {
-        $script:Text | Should -Match '\.VERSION 1\.1\.0'
+    It "has version 1.0.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
+        $script:Text | Should -Match '\.VERSION 1\.0\.0'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
-        $script:Text | Should -Match '\.GUID 107291d5-0444-4f57-b173-8578b222576b'
+        $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
         $script:Text | Should -Match ([Regex]::Escape('.COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).'))
     }
     It "requires elevation, Windows PowerShell 5.1 and OZOLogger 1.1.0, but not the OZO module, which it never calls" {
@@ -106,14 +114,14 @@ Describe "Script file" {
     It "has no trailing whitespace" {
         @(Get-Content -LiteralPath $script:ScriptPath | Where-Object { $_ -match '[ \t]+$' }).Count | Should -Be 0
     }
-    It "keeps the -OZOADLabDir parameter, adds the alias -OZOLabDir and defaults to ozo-lab" {
-        $Parameter = $script:Ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq "OZOADLabDir" }
+    It "names the lab folder parameter -LabPath, keeps the aliases -OZOLabDir and -OZOADLabDir, and defaults to ozo-lab" {
+        $Parameter = $script:Ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq "LabPath" }
         $Parameter.DefaultValue.Extent.Text | Should -Be '(Join-Path -Path $Env:SystemDrive -ChildPath "ozo-lab")'
-        (Get-Command -Name $script:ScriptUnderTest).Parameters["OZOADLabDir"].Aliases | Should -Contain "OZOLabDir"
+        (Get-Command -Name $script:ScriptUnderTest).Parameters["LabPath"].Aliases | Should -Be @("OZOLabDir", "OZOADLabDir")
     }
 }
 
-Describe "ozo-ad-lab-customize-isos" {
+Describe "ozo-lab-customize-isos" {
     BeforeEach {
         # Reset the log and the oscdimg exit code, and mock every command the script calls
         $global:OZOTestLog = [System.Collections.Generic.List[PSCustomObject]]::new()
@@ -165,6 +173,7 @@ Describe "ozo-ad-lab-customize-isos" {
             $global:OZOTestOrder.Add("robocopy")
             If ("$ArgumentList" -match '^"(.+?)" "(.+?)" ') {
                 $From = $Matches[1]; $To = $Matches[2]
+                $null = [System.IO.Directory]::CreateDirectory($To)
                 $Pending = [System.Collections.Generic.Queue[String]]::new(); $Pending.Enqueue($From)
                 While ($Pending.Count -gt 0) {
                     $Folder = $Pending.Dequeue()
@@ -209,31 +218,40 @@ Describe "ozo-ad-lab-customize-isos" {
         It "uses ozo-lab by default when it exists" {
             $Root = New-TestHost -LabFolder "ozo-lab"
             $null = New-Item -ItemType Directory -Path (Join-Path -Path $Root -ChildPath "ozo-ad-lab")
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Mount-DiskImage -Times 1 -Exactly -ParameterFilter { $ImagePath -eq (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\microsoft-windows-client-evaluation.iso") }
             Get-LogText | Should -Not -Match "earlier version"
         }
         It "falls back to ozo-ad-lab, and logs it, when only that folder exists" {
             $Root = New-TestHost -LabFolder "ozo-ad-lab"
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Mount-DiskImage -Times 1 -Exactly -ParameterFilter { $ImagePath -eq (Join-Path -Path $Root -ChildPath "ozo-ad-lab\ISO\microsoft-windows-server-evaluation.iso") }
             Get-LogText | Should -Match ([Regex]::Escape("Using " + (Join-Path -Path $Root -ChildPath "ozo-ad-lab") + " from an earlier version of the lab"))
         }
-        It "uses an explicit folder exactly, without the fallback, through -<_>" -ForEach @("OZOADLabDir", "OZOLabDir") {
+        It "uses an explicit folder exactly, without the fallback, through -<_>" -ForEach @("LabPath", "OZOLabDir", "OZOADLabDir") {
             $Root = New-TestHost -LabFolder "ozo-ad-lab"
             $Missing = Join-Path -Path $Root -ChildPath "elsewhere"
             $Arguments = @{}
             $Arguments[$_] = $Missing
-            & $script:ScriptUnderTest @Arguments
+            & $script:ScriptUnderTest -AD @Arguments
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Get-LogText | Should -Match ([Regex]::Escape((Join-Path -Path $Missing -ChildPath "ISO\microsoft-windows-client-evaluation.iso") + " does not exist"))
+        }
+        It "uses even the default folder exactly when it is given through -<_>, though only the earlier folder exists" -ForEach @("LabPath", "OZOLabDir", "OZOADLabDir") {
+            $Root = New-TestHost -LabFolder "ozo-ad-lab"
+            $Arguments = @{}
+            $Arguments[$_] = Join-Path -Path $Root -ChildPath "ozo-lab"
+            & $script:ScriptUnderTest -AD @Arguments
+            Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
+            Get-LogText | Should -Not -Match "earlier version"
+            Get-LogText | Should -Match ([Regex]::Escape((Join-Path -Path $Root -ChildPath "ozo-lab\ISO\microsoft-windows-client-evaluation.iso") + " does not exist"))
         }
         It "builds from the old folder names, Builds\Client and Builds\Server, when the new ones don't exist" -ForEach @("ozo-ad-lab", "ozo-lab") {
             $Root = New-TestHost -LabFolder $_
             $Builds = Join-Path -Path $Root -ChildPath ($_ + "\Builds")
             Rename-Item -LiteralPath (Join-Path -Path $Builds -ChildPath "Windows Client") -NewName "Client"
             Rename-Item -LiteralPath (Join-Path -Path $Builds -ChildPath "Windows Server") -NewName "Server"
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             # One copy from each old folder; the closing quote pins the whole folder name
             @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Client"" *") }).Count | Should -Be 1
             @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Server"" *") }).Count | Should -Be 1
@@ -243,44 +261,44 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             $Builds = Join-Path -Path $Root -ChildPath "ozo-lab\Builds"
             $null = New-Item -ItemType Directory -Path (Join-Path -Path $Builds -ChildPath "Client"), (Join-Path -Path $Builds -ChildPath "Server")
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Windows Client"" *") }).Count | Should -Be 1
             @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Windows Server"" *") }).Count | Should -Be 1
             @($global:OZOTestRoboCopy | Where-Object { $_ -like ("*" + $Builds + "\Client"" *") -or $_ -like ("*" + $Builds + "\Server"" *") }).Count | Should -Be 0
         }
         It "reports the missing ozo-lab folder when neither folder exists" {
             $Root = New-TestHost -LabFolder ""
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Get-LogText | Should -Match ([Regex]::Escape((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client") + " does not exist"))
         }
     }
 
     Describe "WhatIf" {
-        It "builds nothing and says so for both ISOs" {
+        It "builds nothing and says so for both Windows ISOs" {
             $null = New-TestHost
-            & $script:ScriptUnderTest -WhatIf
+            & $script:ScriptUnderTest -AD -WhatIf
             ForEach ($Command in @("Mount-DiskImage", "Copy-Item", "Move-Item", "Export-WindowsImage", "Start-Process", "Unblock-File")) {
                 Should -Invoke -CommandName $Command -Times 0 -Exactly
             }
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: not built"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: not built"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: not built"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: not built"
         }
     }
 
     Describe "oscdimg" {
         It "quotes every path, so paths with spaces work" {
             $Root = New-TestHost
-            & $script:ScriptUnderTest
-            $Build = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging"
-            $Expected = '-u2 -udfver102 -t -lOZO-AD-Lab-Client -b"' + (Join-Path -Path $Build -ChildPath "efi\microsoft\boot\efisys.bin") + '" "' + $Build + '" "' + (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Client.iso") + '"'
+            & $script:ScriptUnderTest -AD
+            $Build = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging"
+            $Expected = '-u2 -udfver102 -t -lOZO-AD-Lab-Windows-Client -b"' + (Join-Path -Path $Build -ChildPath "efi\microsoft\boot\efisys.bin") + '" "' + $Build + '" "' + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.partial.iso") + '"'
             Should -Invoke -CommandName Start-Process -Times 1 -Exactly -ParameterFilter { "$ArgumentList" -eq $Expected -and $Wait.IsPresent -and $PassThru.IsPresent }
         }
         It "moves each ISO to Downloads when oscdimg succeeds" {
             $Root = New-TestHost
-            & $script:ScriptUnderTest
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Server.iso") }
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
+            & $script:ScriptUnderTest -AD
+            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Server.iso") }
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             # Without -Force, so the move fails rather than replace a file that appeared in Downloads (PaulBlart F1)
             Should -Invoke -CommandName Move-Item -Times 2 -Exactly -ParameterFilter { "$Destination" -like "*\Downloads\*" -and -not $Force }
         }
@@ -288,7 +306,7 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-TestHost
             $global:OZOTestExitCode = 5
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match "oscdimg failed with exit code 5"
             $global:LASTEXITCODE | Should -Be 1
             Get-LogText | Should -Not -Match "results: Success"
@@ -296,17 +314,17 @@ Describe "ozo-ad-lab-customize-isos" {
         }
         It "reports a missing oscdimg and builds nothing" {
             $null = New-TestHost -WithOscdimg $false
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match "oscdimg.exe not found"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
         }
     }
 
-    Describe "Defect fixes in 1.1.0" {
+    Describe "Defect fixes since 1.0.1 of the earlier script" {
         It "regression: dismounts the source ISO when a step after mounting fails" {
             $null = New-TestHost
             Mock -CommandName Get-Volume -MockWith { Write-Error -Message "Injected volume failure" }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Mount-DiskImage -Times 2 -Exactly
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
             Get-LogText | Should -Match "Failed to mount"
@@ -315,10 +333,10 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-TestHost
             Mock -CommandName Export-WindowsImage -MockWith { Write-Error -Message "Injected export failure" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Failed to export Index 1 from .*Injected export failure"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Failed to export Index 2 from .*Injected export failure"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to export Index 1 from .*Injected export failure"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to export Index 2 from .*Injected export failure"
             Get-LogText | Should -Not -Match "results: Success"
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\oscdimg.exe" }
             $global:LASTEXITCODE | Should -Be 1
@@ -326,7 +344,7 @@ Describe "ozo-ad-lab-customize-isos" {
         It "dismounts the source ISO when copying its contents fails" {
             $null = New-TestHost
             Mock -CommandName Copy-Item -MockWith { Write-Error -Message "Injected copy failure" }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
             Should -Invoke -CommandName Move-Item -Times 0 -Exactly
         }
@@ -336,8 +354,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $Existing = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client\sources\install.wim"
             $null = New-Item -ItemType Directory -Path (Split-Path -Path $Existing -Parent) -Force
             Set-Content -LiteralPath $Existing -Value "not ours"
-            & $script:ScriptUnderTest
-            Should -Invoke -CommandName Export-WindowsImage -Times 0 -Exactly -ParameterFilter { $DestinationImagePath -like "*OZO-AD-Lab-Client.staging\sources\install.wim" }
+            & $script:ScriptUnderTest -AD
+            Should -Invoke -CommandName Export-WindowsImage -Times 0 -Exactly -ParameterFilter { $DestinationImagePath -like "*OZO-AD-Lab-Windows-Client.staging\sources\install.wim" }
             Should -Invoke -CommandName Export-WindowsImage -Times 1 -Exactly
             Get-Content -LiteralPath $Existing | Should -Be "not ours"
             Get-LogText | Should -Match "would append to it"
@@ -352,93 +370,93 @@ Describe "ozo-ad-lab-customize-isos" {
         ) {
             . $Setup
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest @Arguments
+            & $script:ScriptUnderTest -AD @Arguments
             $global:LASTEXITCODE | Should -Be $ExitCode
         }
         It "regression: skips a custom ISO that already exists in <Where>, says so, and exits with 0 (D6)" -ForEach @(
-            @{ Where = "the Downloads folder"; Relative = "Users\tester\Downloads\OZO-AD-Lab-Client.iso" }
-            @{ Where = "the lab's ISO folder"; Relative = "ozo-lab\ISO\OZO-AD-Lab-Client.iso" }
+            @{ Where = "the Downloads folder"; Relative = "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso" }
+            @{ Where = "the lab's ISO folder"; Relative = "ozo-lab\ISO\OZO-AD-Lab-Windows-Client.iso" }
         ) {
             $Root = New-TestHost
             $Existing = Join-Path -Path $Root -ChildPath $Relative
             Set-Content -LiteralPath $Existing -Value "earlier run"
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $global:LASTEXITCODE | Should -Be 0
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: Skipped, because " + $Existing + " already exists"))
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Skipped, because " + $Existing + " already exists"))
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
             Get-Content -LiteralPath $Existing | Should -Be "earlier run"
         }
         It "regression: exits with 0 on a rerun after both ISOs were built (D6)" {
             $Root = New-TestHost
-            ForEach ($Name in @("OZO-AD-Lab-Client.iso", "OZO-AD-Lab-Server.iso")) { Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Name)) -Value "earlier run" }
+            ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) { Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Name)) -Value "earlier run" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $global:LASTEXITCODE | Should -Be 0
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
         }
         It "regression: unblocks each custom ISO it finds in Downloads before reporting it skipped" {
             $Root = New-TestHost
-            ForEach ($Name in @("OZO-AD-Lab-Client.iso", "OZO-AD-Lab-Server.iso")) { Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Name)) -Value "earlier run" }
+            ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) { Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Name)) -Value "earlier run" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            ForEach ($Name in @("OZO-AD-Lab-Client.iso", "OZO-AD-Lab-Server.iso")) {
+            & $script:ScriptUnderTest -AD
+            ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) {
                 $Expected = Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Name)
                 Should -Invoke -CommandName Unblock-File -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $Expected }
             }
             Should -Invoke -CommandName Unblock-File -Times 2 -Exactly
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Skipped"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Skipped"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Skipped"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Skipped"
             $global:LASTEXITCODE | Should -Be 0
         }
         It "doesn't unblock a custom ISO found only in the lab's ISO folder, which isn't handed over" {
             $Root = New-TestHost
-            Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Client.iso") -Value "earlier run"
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Skipped"
-            Should -Invoke -CommandName Unblock-File -Times 0 -Exactly -ParameterFilter { "$LiteralPath$Path" -like "*\ozo-lab\ISO\OZO-AD-Lab-Client.iso" }
+            Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Windows-Client.iso") -Value "earlier run"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Skipped"
+            Should -Invoke -CommandName Unblock-File -Times 0 -Exactly -ParameterFilter { "$LiteralPath$Path" -like "*\ozo-lab\ISO\OZO-AD-Lab-Windows-Client.iso" }
         }
         It "regression: reports a failed unblock of a custom ISO found in Downloads instead of skipping it, with the exact Unblock-File command, and exits with 1" {
             # A path with a single quote and wildcard characters checks that the command quotes it correctly
             $Root = New-TestHost -RootSuffix " O'Brien [1]"
-            $Existing = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Client.iso"
+            $Existing = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso"
             Set-Content -LiteralPath $Existing -Value "earlier run"
             Mock -CommandName Unblock-File -MockWith { Write-Error -Message "Injected unblock failure" } -ParameterFilter { $LiteralPath -eq $Existing }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: Failed to unblock " + $Existing + ", which already exists from an earlier run, with error ") + ".*Injected unblock failure" + [Regex]::Escape("; run Unblock-File -LiteralPath '" + $Existing.Replace("'", "''") + "', or move or delete it and run this script again"))
-            Get-LogText | Should -Not -Match "OZO-AD-Lab-Client results: Skipped"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Failed to unblock " + $Existing + ", which already exists from an earlier run, with error ") + ".*Injected unblock failure" + [Regex]::Escape("; run Unblock-File -LiteralPath '" + $Existing.Replace("'", "''") + "', or move or delete it and run this script again"))
+            Get-LogText | Should -Not -Match "OZO-AD-Lab-Windows-Client results: Skipped"
             # The failure doesn't trigger a build over the existing file, and the server ISO is still built
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
             Get-Content -LiteralPath $Existing | Should -Be "earlier run"
             $global:LASTEXITCODE | Should -Be 1
         }
         It "still exits with 1 when one ISO is skipped and the other can't be built" {
             $Root = New-TestHost -WithOscdimg $false
-            Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Client.iso") -Value "earlier run"
+            Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") -Value "earlier run"
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $global:LASTEXITCODE | Should -Be 1
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Skipped"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: .*oscdimg.exe not found"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Skipped"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: .*oscdimg.exe not found"
         }
         It "regression: builds both ISOs when every path contains the wildcard characters [ and ], and passes the ISO to Move-Item literally" {
             # Test-Path -Path would read [1] as a character class, so the lab, ADK and source paths would look missing
             $Root = New-TestHost -RootSuffix " [1]"
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Get-LogText | Should -Not -Match "does not exist|not found"
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Client.iso") -and $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Client.iso") }
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
+            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Windows-Client.iso") -and $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
             $global:LASTEXITCODE | Should -Be 0
         }
         It "still loads its classes without building anything when dot-sourced" {
             $null = New-TestHost
             $Loaded = & {
-                . $script:ScriptUnderTest
+                . $script:ClassesUnderTest
                 [Main] -as [Type]
                 [OzoISO] -as [Type]
             }
@@ -455,8 +473,8 @@ Describe "ozo-ad-lab-customize-isos" {
         ) {
             $Root = New-TestHost
             $Source = Join-Path -Path $Root -ChildPath ("ozo-lab\WIM\" + $WIMFolder + "\install.wim")
-            $Destination = Join-Path -Path $Root -ChildPath ("ozo-lab\Mount\OZO-AD-Lab-" + $Lab + ".staging\sources\install.wim")
-            & $script:ScriptUnderTest
+            $Destination = Join-Path -Path $Root -ChildPath ("ozo-lab\Mount\OZO-AD-Lab-Windows-" + $Lab + ".staging\sources\install.wim")
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Export-WindowsImage -Times 2 -Exactly
             Should -Invoke -CommandName Export-WindowsImage -Times 1 -Exactly -ParameterFilter { $SourceIndex -eq $Index -and $SourceImagePath -eq $Source -and $DestinationImagePath -eq $Destination }
         }
@@ -465,7 +483,7 @@ Describe "ozo-ad-lab-customize-isos" {
     Describe "Mount folder (D8)" {
         It "regression: mounts each evaluation ISO without a drive letter at a folder in Mount named after it, copies from there, and removes the mount point and its folder before dismounting" {
             $Root = New-TestHost
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             ForEach ($Name in @("microsoft-windows-client-evaluation", "microsoft-windows-server-evaluation")) {
                 $ISO = Join-Path -Path $Root -ChildPath ("ozo-lab\ISO\" + $Name + ".iso")
                 $MountPoint = Join-Path -Path $Root -ChildPath ("ozo-lab\Mount\" + $Name)
@@ -481,12 +499,12 @@ Describe "ozo-ad-lab-customize-isos" {
             # The Mount folder itself stays, and only the client and server mount points were used
             Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -PathType Container | Should -BeTrue
             $global:OZOTestMountVol.Count | Should -Be 4
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
         }
         It "creates the mount point folder with only inherited permissions, so it keeps Mount's admin-only access" {
             $null = New-TestHost
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $global:OZOTestMountAcl.Count | Should -Be 2
             ForEach ($Acl in $global:OZOTestMountAcl) {
                 $Acl.AreAccessRulesProtected | Should -BeFalse
@@ -497,7 +515,7 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             Mock -CommandName Copy-Item -MockWith { Write-Error -Message "Injected copy failure" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             @($global:OZOTestMountVol | Where-Object { $_ -like "* /D" }).Count | Should -Be 2
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
@@ -508,8 +526,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\mountvol.exe" } -MockWith { $global:OZOTestMountVol.Add("$ArgumentList"); [PSCustomObject]@{ ExitCode = 5 } }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: Failed to mount " + (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\microsoft-windows-client-evaluation.iso") + " at " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\microsoft-windows-client-evaluation")) + ".*mountvol exited with 5")
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Failed to mount " + (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\microsoft-windows-client-evaluation.iso") + " at " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\microsoft-windows-client-evaluation")) + ".*mountvol exited with 5")
             # Nothing was attached, so nothing is detached, but each image is dismounted and nothing is copied
             @($global:OZOTestMountVol | Where-Object { $_ -like "* /D" }).Count | Should -Be 0
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
@@ -521,7 +539,7 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\mountvol.exe" -and "$ArgumentList" -like "* /D" } -MockWith { $global:OZOTestMountVol.Add("$ArgumentList"); [PSCustomObject]@{ ExitCode = 2 } }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $MountPoint = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\microsoft-windows-client-evaluation"
             Get-LogText | Should -Match ([Regex]::Escape("Failed to remove the mount point " + $MountPoint + " (mountvol exited with 2); run mountvol """ + $MountPoint + """ /D in an Administrator session"))
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
@@ -538,12 +556,12 @@ Describe "ozo-ad-lab-customize-isos" {
             $MountPoint = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\microsoft-windows-client-evaluation"
             $null = New-Item -ItemType Junction -Path $MountPoint -Target $Target
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             # The stale mount point is removed before the new one is attached
             $global:OZOTestMountVol[0] | Should -Be ('"' + $MountPoint + '" /D')
             $global:OZOTestMountVol[1] | Should -BeLike ('"' + [WildcardPattern]::Escape($MountPoint) + '" \\?\Volume*')
             Get-LogText | Should -Match ([Regex]::Escape("Found the mount point " + $MountPoint + " left by an interrupted earlier run; removing it"))
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: .*Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: .*Success"
             Get-Content -LiteralPath (Join-Path -Path $Target -ChildPath "keep.txt") | Should -Be "keep"
             $global:LASTEXITCODE | Should -Be 0
         }
@@ -555,8 +573,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-Item -ItemType Junction -Path $MountPoint -Target $Target
             Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\mountvol.exe" -and "$ArgumentList" -like "* /D" } -MockWith { $global:OZOTestMountVol.Add("$ArgumentList"); [PSCustomObject]@{ ExitCode = 2 } }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: Found the mount point " + $MountPoint + " left by an interrupted earlier run; removing it;Failed to remove the mount point " + $MountPoint))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Found the mount point " + $MountPoint + " left by an interrupted earlier run; removing it;Failed to remove the mount point " + $MountPoint))
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
             $global:LASTEXITCODE | Should -Be 1
         }
@@ -565,8 +583,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $ISO = Join-Path -Path $Root -ChildPath "ozo-lab\ISO\microsoft-windows-client-evaluation.iso"
             $global:OZOTestAttached[$ISO] = $true
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: " + $ISO + " was already mounted; dismounting it;Success"))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: " + $ISO + " was already mounted; dismounting it;Success"))
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly -ParameterFilter { $ImagePath -eq $ISO }
             $global:LASTEXITCODE | Should -Be 0
         }
@@ -576,19 +594,19 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-Item -ItemType Directory -Path $MountPoint
             Set-Content -LiteralPath (Join-Path -Path $MountPoint -ChildPath "keep.txt") -Value "keep"
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: " + $MountPoint + " isn't empty"))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: " + $MountPoint + " isn't empty"))
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
             Get-Content -LiteralPath (Join-Path -Path $MountPoint -ChildPath "keep.txt") | Should -Be "keep"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
             $global:LASTEXITCODE | Should -Be 1
         }
         It "reuses an empty mount point folder left by an interrupted run" {
             $Root = New-TestHost
             $MountPoint = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\microsoft-windows-client-evaluation"
             $null = New-Item -ItemType Directory -Path $MountPoint
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             Test-Path -LiteralPath $MountPoint | Should -BeFalse
         }
         It "reports a missing Mount folder, doesn't create it, builds nothing and exits with 1" {
@@ -596,7 +614,7 @@ Describe "ozo-ad-lab-customize-isos" {
             $Mount = Join-Path -Path $Root -ChildPath "ozo-lab\Mount"
             Remove-Item -LiteralPath $Mount
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match ([Regex]::Escape($Mount + " does not exist; run ozo-lab-implement-prerequisites -Customization, which creates it"))
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Test-Path -LiteralPath $Mount | Should -BeFalse
@@ -630,9 +648,9 @@ Describe "ozo-ad-lab-customize-isos" {
             $Builds = Join-Path -Path $Root -ChildPath "ozo-lab\Builds"
             $Before = Get-TreeSnapshot -Path $Builds
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
             Get-TreeSnapshot -Path $Builds | Should -Be $Before
             Should -Invoke -CommandName Copy-Item -Times 0 -Exactly -ParameterFilter { "$Destination" -like ($Builds + "*") }
             Should -Invoke -CommandName Move-Item -Times 0 -Exactly -ParameterFilter { "$Destination$LiteralPath" -like ("*" + $Builds + "*") }
@@ -642,9 +660,9 @@ Describe "ozo-ad-lab-customize-isos" {
         }
         It "regression: creates a fresh staging folder for administrators only, owned by Administrators, in Mount, and removes it at the end (PaulBlart)" {
             $Root = New-TestHost
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $global:OZOTestStaging.Count | Should -Be 2
-            ForEach ($Label in @("OZO-AD-Lab-Client", "OZO-AD-Lab-Server")) {
+            ForEach ($Label in @("OZO-AD-Lab-Windows-Client", "OZO-AD-Lab-Windows-Server")) {
                 $Staging = Join-Path -Path $Root -ChildPath ("ozo-lab\Mount\" + $Label + ".staging")
                 $Created = @($global:OZOTestStaging | Where-Object { $_.Path -eq $Staging })
                 $Created.Count | Should -Be 1
@@ -657,9 +675,9 @@ Describe "ozo-ad-lab-customize-isos" {
         It "regression: copies the operator's files with robocopy without following links, then the ISO's files over them, so the ISO's files win" {
             $Root = New-TestHost
             Add-BuildFile -Root $Root
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $Build = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client"
-            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging"
+            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging"
             $global:OZOTestRoboCopy | Should -Contain ('"' + $Build + '" "' + $Staging + '" /E /XJ /SL /R:0 /W:0 /NP /NJH /NJS /NFL /NDL')
             Should -Invoke -CommandName Copy-Item -Times 1 -Exactly -ParameterFilter { "$Destination" -eq $Staging -and $Force.IsPresent }
             # robocopy, then the ISO copy, for each ISO in turn
@@ -672,11 +690,11 @@ Describe "ozo-ad-lab-customize-isos" {
             $Link = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Client\OZO AD Lab"
             $null = New-Item -ItemType Junction -Path $Link -Target $Target
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: " + $Link + " is a junction or symbolic link (a reparse point); the build folder must hold only ordinary files and folders"))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: " + $Link + " is a junction or symbolic link (a reparse point); the build folder must hold only ordinary files and folders"))
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
             @($global:OZOTestRoboCopy | Where-Object { $_ -like "*Builds\Windows Client*" }).Count | Should -Be 0
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
             $global:LASTEXITCODE | Should -Be 1
             [System.IO.Directory]::Delete($Link)
         }
@@ -687,8 +705,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-Item -ItemType Directory -Path $Target
             Remove-Item -LiteralPath $Server
             $null = New-Item -ItemType Junction -Path $Server -Target $Target
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Server results: " + $Server + " is a junction or symbolic link"))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Server results: " + $Server + " is a junction or symbolic link"))
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*server-evaluation.iso" }
             [System.IO.Directory]::Delete($Server)
         }
@@ -703,7 +721,7 @@ Describe "ozo-ad-lab-customize-isos" {
                 [PSCustomObject]@{ ExitCode = 1 }
             }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match "planted is a junction or symbolic link \(a reparse point\) copied from"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
@@ -720,19 +738,19 @@ Describe "ozo-ad-lab-customize-isos" {
                 $Security
             }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Failed to create the staging folder .* with error it isn't restricted to administrators"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to create the staging folder .* with error it isn't restricted to administrators"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" }
-            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging") | Should -BeFalse
-            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Server.staging") | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging") | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Server.staging") | Should -BeFalse
             $global:LASTEXITCODE | Should -Be 1
         }
         It "fails, removes the staging folder and mounts nothing when robocopy exits with 8 or more" {
             $Root = New-TestHost
             $global:OZOTestRoboExit = 8
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match "robocopy exited with 8 while copying"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
@@ -742,23 +760,23 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-TestHost
             $global:OZOTestRoboExit = 7
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             $global:LASTEXITCODE | Should -Be 0
         }
         It "removes the staging folder when a later step fails" {
             $Root = New-TestHost
             Mock -CommandName Export-WindowsImage -MockWith { Write-Error -Message "Injected export failure" }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
         }
         It "removes a staging folder left by an interrupted run, says so, and builds the ISO" {
             $Root = New-TestHost
-            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging"
+            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging"
             $null = New-Item -ItemType Directory -Path (Join-Path -Path $Staging -ChildPath "sources") -Force
             Set-Content -LiteralPath (Join-Path -Path $Staging -ChildPath "sources\leftover.txt") -Value "old"
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: Removing the staging folder " + $Staging + " left by an interrupted earlier run;Success"))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Removing the staging folder " + $Staging + " left by an interrupted earlier run;Success"))
             Test-Path -LiteralPath $Staging | Should -BeFalse
         }
         It "refuses, and leaves alone, a leftover staging folder that holds a junction" {
@@ -766,12 +784,12 @@ Describe "ozo-ad-lab-customize-isos" {
             $Target = Join-Path -Path $Root -ChildPath "elsewhere"
             $null = New-Item -ItemType Directory -Path $Target
             Set-Content -LiteralPath (Join-Path -Path $Target -ChildPath "keep.txt") -Value "keep"
-            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging"
+            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging"
             $null = New-Item -ItemType Directory -Path $Staging
             $null = New-Item -ItemType Junction -Path (Join-Path -Path $Staging -ChildPath "link") -Target $Target
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: " + $Staging + " is, or holds, a junction or symbolic link"))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: " + $Staging + " is, or holds, a junction or symbolic link"))
             Get-Content -LiteralPath (Join-Path -Path $Target -ChildPath "keep.txt") | Should -Be "keep"
             Test-Path -LiteralPath (Join-Path -Path $Staging -ChildPath "link") | Should -BeTrue
             $global:LASTEXITCODE | Should -Be 1
@@ -785,8 +803,8 @@ Describe "ozo-ad-lab-customize-isos" {
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe") } }
             Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = $OperatorSid } }
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_UserProfile" } -MockWith { [PSCustomObject]@{ LocalPath = $OperatorProfile } }
-            & $script:ScriptUnderTest
-            ForEach ($Name in @("OZO-AD-Lab-Client.iso", "OZO-AD-Lab-Server.iso")) {
+            & $script:ScriptUnderTest -AD
+            ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) {
                 $Expected = Join-Path -Path $OperatorProfile -ChildPath ("Downloads\" + $Name)
                 Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq $Expected }
                 # The ISO gets its final, protected permissions for the operator in the lab's ISO folder, and none after the move (PaulBlart F1)
@@ -801,20 +819,20 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             $OperatorProfile = Join-Path -Path $Root -ChildPath "Users\operator"
             $null = New-Item -ItemType Directory -Path (Join-Path -Path $OperatorProfile -ChildPath "Downloads") -Force
-            Set-Content -LiteralPath (Join-Path -Path $OperatorProfile -ChildPath "Downloads\OZO-AD-Lab-Client.iso") -Value "earlier run"
+            Set-Content -LiteralPath (Join-Path -Path $OperatorProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso") -Value "earlier run"
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe") } }
             Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = "S-1-5-21-1111111111-2222222222-3333333333-1001" } }
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_UserProfile" } -MockWith { [PSCustomObject]@{ LocalPath = $OperatorProfile } }
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Skipped"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Skipped"
         }
         It "warns, and uses the running account's Downloads folder, when the operator's can't be found" {
             $Root = New-TestHost
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe") } }
             Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = "S-1-5-21-1111111111-2222222222-3333333333-1001" } }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "Unable to find the Downloads folder of *" }).Count | Should -Be 1
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Client.iso") }
+            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
         }
         It "regression: warns, but still builds, when other accounts can change the lab folder, as they can C:\ozo-ad-lab" {
             $Root = New-TestHost
@@ -827,7 +845,7 @@ Describe "ozo-ad-lab-customize-isos" {
                 $Security
             }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $Warning = @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" })
             $Warning.Count | Should -Be 1
             # The expected name comes from .NET, so the test is locale-safe
@@ -835,12 +853,12 @@ Describe "ozo-ad-lab-customize-isos" {
             $AuthenticatedUsers | Should -Not -Be "S-1-5-11"
             $Warning[0].Message | Should -Match ([Regex]::Escape($Lab + " can be changed by " + $AuthenticatedUsers + ", not only by administrators"))
             $Warning[0].Message | Should -Not -Match "BUILTIN"
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             $global:LASTEXITCODE | Should -Be 0
         }
         It "doesn't warn about a lab folder that only administrators and the operator can change" {
             $null = New-TestHost
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" }).Count | Should -Be 0
         }
     }
@@ -889,14 +907,16 @@ Describe "ozo-ad-lab-customize-isos" {
             $Before = Get-OZOTestFileSddl -Path $global:OZOTestVictim
             Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\oscdimg.exe" } -MockWith $script:OscdimgWrites
             Mock -CommandName Set-Acl -MockWith { Set-OZOTestFileAcl -Path ([String]$LiteralPath) -Security $AclObject }
+            # The finished ISO really moves from Mount to the lab's ISO folder
+            Mock -CommandName Move-Item -ParameterFilter { "$LiteralPath" -like "*.partial.iso" } -MockWith { [System.IO.File]::Move([String]$LiteralPath, [String]$Destination) }
             # The move works, then the operator swaps the moved ISO for a hard link to the victim
             Mock -CommandName Move-Item -ParameterFilter { "$Destination" -like "*\Downloads\*" } -MockWith {
                 [System.IO.File]::Move([String]$LiteralPath, [String]$Destination)
                 [System.IO.File]::Delete([String]$Destination)
                 $null = New-Item -ItemType HardLink -Path ([String]$Destination) -Value $global:OZOTestVictim
             }
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Success"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             Get-OZOTestFileSddl -Path $global:OZOTestVictim | Should -Be $Before
             [System.IO.File]::ReadAllText($global:OZOTestVictim) | Should -Be "victim"
             Remove-Variable -Name OZOTestVictim -Scope Global
@@ -912,8 +932,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-Item -ItemType Junction -Path $LinkPath -Value $Elsewhere
             $Snapshot = @(Get-ChildItem -LiteralPath $Elsewhere -Recurse -Force | ForEach-Object { $_.FullName }) -join ","
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: " + $LinkPath + " is a junction or symbolic link (a reparse point), so the ISO isn't saved in " + (Join-Path -Path $Root -ChildPath "Users\tester\Downloads")))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: " + $LinkPath + " is a junction or symbolic link (a reparse point), so the ISO isn't saved in " + (Join-Path -Path $Root -ChildPath "Users\tester\Downloads")))
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\oscdimg.exe" }
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Should -Invoke -CommandName Move-Item -Times 0 -Exactly
@@ -928,11 +948,11 @@ Describe "ozo-ad-lab-customize-isos" {
             $Downloads = Join-Path -Path $Root -ChildPath "Users\tester\Downloads"
             $Elsewhere = Join-Path -Path $Root -ChildPath "Elsewhere"
             [System.IO.Directory]::Move($Downloads, $Elsewhere)
-            Set-Content -LiteralPath (Join-Path -Path $Elsewhere -ChildPath "OZO-AD-Lab-Client.iso") -Value "earlier run"
+            Set-Content -LiteralPath (Join-Path -Path $Elsewhere -ChildPath "OZO-AD-Lab-Windows-Client.iso") -Value "earlier run"
             $null = New-Item -ItemType Junction -Path $Downloads -Value $Elsewhere
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Not -Match "OZO-AD-Lab-Client results: Skipped"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Not -Match "OZO-AD-Lab-Windows-Client results: Skipped"
             Should -Invoke -CommandName Unblock-File -Times 0 -Exactly
             $global:LASTEXITCODE | Should -Be 1
             [System.IO.Directory]::Delete($Downloads)
@@ -948,7 +968,7 @@ Describe "ozo-ad-lab-customize-isos" {
                     $null = New-Item -ItemType Junction -Path $global:OZOTestDownloads -Value $global:OZOTestElsewhere
                 }
             }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             # The client ISO was built and then not moved; the server ISO is refused before it is built
             Should -Invoke -CommandName Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -like "*\oscdimg.exe" }
             Should -Invoke -CommandName Move-Item -Times 0 -Exactly -ParameterFilter { "$Destination" -like "*\Downloads\*" }
@@ -986,7 +1006,7 @@ Describe "ozo-ad-lab-customize-isos" {
                 [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath; OwnerSid = $SidB }
             }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             $Errors = @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" })
             $Errors.Count | Should -Be 1
             $Errors[0].Message | Should -Match ([Regex]::Escape(": " + $NameA + " (" + $SidA + ") and " + $NameB + " (" + $SidB + "). The script can't tell which account the ISOs are for"))
@@ -1003,8 +1023,8 @@ Describe "ozo-ad-lab-customize-isos" {
                 [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath.ToUpperInvariant(); OwnerSid = $OtherA }
             }
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_UserProfile" } -MockWith { [PSCustomObject]@{ LocalPath = $OperatorProfile } }
-            & $script:ScriptUnderTest
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $OperatorProfile -ChildPath "Downloads\OZO-AD-Lab-Client.iso") }
+            & $script:ScriptUnderTest -AD
+            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $OperatorProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso") }
         }
         It "regression: ignores an explorer.exe that isn't <Case>" -ForEach @(
             @{ Case = "Windows' own"; Path = "C:\Users\Public\explorer.exe" }
@@ -1012,17 +1032,17 @@ Describe "ozo-ad-lab-customize-isos" {
         ) {
             $Root = New-TestHost
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $Path; OwnerSid = $OtherA } }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Invoke-CimMethod -Times 0 -Exactly
             Should -Invoke -CommandName Get-CimInstance -Times 0 -Exactly -ParameterFilter { $ClassName -eq "Win32_UserProfile" }
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Client.iso") }
+            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
         }
         It "regression: treats an owner that isn't a well-formed SID as unknown, and never puts it in a CIM filter" {
             $Root = New-TestHost
             Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath; OwnerSid = "S-1-5-21-1' OR SID LIKE '%" } }
-            & $script:ScriptUnderTest
+            & $script:ScriptUnderTest -AD
             Should -Invoke -CommandName Get-CimInstance -Times 0 -Exactly -ParameterFilter { $ClassName -eq "Win32_UserProfile" }
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Client.iso") }
+            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
         }
     }
 
@@ -1057,7 +1077,7 @@ Describe "ozo-ad-lab-customize-isos" {
                 $Security
             }
             $Writers = & {
-                . $script:ScriptUnderTest
+                . $script:ClassesUnderTest
                 [Main]::GetOtherWriters($Lab, "S-1-5-21-1111111111-2222222222-3333333333-1001")
             }
             Remove-Variable -Name OZOTestMaskSddl -Scope Global
@@ -1081,11 +1101,422 @@ Describe "ozo-ad-lab-customize-isos" {
                 $Security
             }
             $Writers = & {
-                . $script:ScriptUnderTest
+                . $script:ClassesUnderTest
                 [Main]::GetOtherWriters($Lab, "S-1-5-21-1111111111-2222222222-3333333333-1001")
             }
             Remove-Variable -Name OZOTestMaskSddl -Scope Global
             @($Writers).Count | Should -Be 0
+        }
+    }
+
+    Describe "Linux ISOs" {
+        BeforeAll {
+            # Add-LinuxFile function; puts the tiny source ISOs and the build files in a test host's lab folder, and sets the table of Linux ISOs to match
+            Function Add-LinuxFile {
+                Param ([String]$Root)
+                $Lab = Join-Path -Path $Root -ChildPath "ozo-lab"
+                $Image = New-OZOTestISO
+                $global:OZOTestLinuxTable = @(
+                    (New-OZOTestDefinition -Image $Image)
+                    (New-OZOTestDefinition -Image $Image -Distribution "Debian" -Source "debian.iso" -Entry "preseed.cfg" -File "ozo-linux-lab-debian-13-vm.cfg")
+                )
+                ForEach ($Definition in $global:OZOTestLinuxTable) {
+                    [System.IO.File]::WriteAllBytes((Join-Path -Path $Lab -ChildPath ("ISO\" + $Definition.SourceName)), $Image)
+                    $null = New-Item -ItemType Directory -Path (Join-Path -Path $Lab -ChildPath ("Builds\" + $Definition.BuildFolder)) -Force
+                    [System.IO.File]::WriteAllText((Join-Path -Path $Lab -ChildPath ("Builds\" + $Definition.BuildFolder + "\" + @($Definition.Files.Values)[0])), ("build " + $Definition.BuildFolder + "`nkeys=/ozo-root-keys.cfg`n"))
+                }
+            }
+            # New-LinuxHost function; a test host with the Linux files
+            Function New-LinuxHost {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes under the Pester TestDrive only.')]
+                [CmdletBinding()]
+                Param ([Boolean]$WithOscdimg = $true, [String]$RootSuffix = "")
+                $Root = New-TestHost -WithOscdimg $WithOscdimg -RootSuffix $RootSuffix
+                Add-LinuxFile -Root $Root
+                return $Root
+            }
+            # Get-ISOText function; returns a finished ISO in Downloads as text, one character per byte, or an empty string
+            Function Get-ISOText {
+                Param ([String]$Root, [String]$Distribution)
+                $Path = Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\OZO-Linux-Lab-" + $Distribution + ".iso")
+                If ((Test-Path -LiteralPath $Path) -eq $false) { return "" }
+                return [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($Path))
+            }
+            # New-KeyFile function; writes a public key file, generated now, and returns its path
+            Function New-KeyFile {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes under the Pester TestDrive only.')]
+                [CmdletBinding()]
+                Param ([String]$Root, [String]$Text = (New-OZOTestKey))
+                $Path = Join-Path -Path $Root -ChildPath "key.pub"
+                [System.IO.File]::WriteAllText($Path, $Text)
+                return $Path
+            }
+            # Assert-NothingBuilt function; asserts that no ISO, unfinished or finished, and no staging folder is left, and the exit code is 1
+            Function Assert-NothingBuilt {
+                Param ([String]$Root)
+                @(Get-ChildItem -LiteralPath $Root -Recurse -Filter "OZO-*.iso" -Force).Count | Should -Be 0
+                @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
+                $global:LASTEXITCODE | Should -Be 1
+            }
+        }
+        BeforeEach {
+            $global:LASTEXITCODE = -1
+            # Moves of ISOs are real, and the fake oscdimg writes one
+            Mock -CommandName Move-Item -ParameterFilter { "$LiteralPath" -like "*.iso" } -MockWith { [System.IO.File]::Move([String]$LiteralPath, [String]$Destination) }
+            Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\oscdimg.exe" } -MockWith {
+                If ("$ArgumentList" -match '"([^"]+)"$') { [System.IO.File]::WriteAllText($Matches[1], "iso") }
+                [PSCustomObject]@{ ExitCode = $global:OZOTestExitCode }
+            }
+        }
+
+        Describe "What is built" {
+            It "builds <Expected> with <Case>" -ForEach @(
+                @{ Case = "no switch"; Arguments = @{}; Expected = "AD-Lab-Windows-Client,AD-Lab-Windows-Server,Linux-Lab-AlmaLinux,Linux-Lab-Debian" }
+                @{ Case = "both switches"; Arguments = @{ AD = $true; Linux = $true }; Expected = "AD-Lab-Windows-Client,AD-Lab-Windows-Server,Linux-Lab-AlmaLinux,Linux-Lab-Debian" }
+                @{ Case = "-AD"; Arguments = @{ AD = $true }; Expected = "AD-Lab-Windows-Client,AD-Lab-Windows-Server" }
+                @{ Case = "-Linux"; Arguments = @{ Linux = $true }; Expected = "Linux-Lab-AlmaLinux,Linux-Lab-Debian" }
+            ) {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest @Arguments
+                $global:LASTEXITCODE | Should -Be 0
+                (@(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "Users\tester\Downloads") | ForEach-Object { $_.BaseName -replace "^OZO-", "" } | Sort-Object) -join ",") | Should -Be $Expected
+                # Nothing is left in Mount or, but for the source ISOs, in ISO
+                @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
+                @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO") -Filter "OZO-*").Count | Should -Be 0
+            }
+            It "builds nothing with -WhatIf, and says so for all four" {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest -WhatIf
+                $global:LASTEXITCODE | Should -Be 0
+                @($global:OZOTestLog | Where-Object { $_.Message -like "* results: not built, because -WhatIf*" }).Count | Should -Be 4
+                $global:OZOTestStaging.Count | Should -Be 0
+                @(Get-ChildItem -LiteralPath $Root -Recurse -Filter "OZO-*.iso").Count | Should -Be 0
+            }
+            It "builds the Linux ISOs without oscdimg, and still reports the Windows ones as failures" {
+                $Root = New-LinuxHost -WithOscdimg $false
+                & $script:ScriptUnderTest
+                $global:LASTEXITCODE | Should -Be 1
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: Success"
+                Get-LogText | Should -Match "OZO-Linux-Lab-Debian results: Success"
+                Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: .*oscdimg.exe not found"
+                (Get-ISOText -Root $Root -Distribution "Debian").Length | Should -Be (41 * 2048)
+            }
+            It "builds the Windows ISOs and the other Linux ISO when one Linux ISO fails, and exits with 1" {
+                $Root = New-LinuxHost
+                Remove-Item -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\almalinux.iso")
+                & $script:ScriptUnderTest
+                $global:LASTEXITCODE | Should -Be 1
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: .*almalinux\.iso does not exist; run ozo-lab-implement-prerequisites"
+                @($global:OZOTestLog | Where-Object { $_.Message -like "*AlmaLinux results:*" }).Level | Should -Be "Error"
+                ForEach ($Label in @("OZO-AD-Lab-Windows-Client", "OZO-AD-Lab-Windows-Server", "OZO-Linux-Lab-Debian")) { Get-LogText | Should -Match ($Label + " results: Success") }
+            }
+            It "skips a Linux ISO that already exists in <Where> when no key is given, and exits with 0" -ForEach @(@{ Where = "Downloads"; Folder = "Users\tester\Downloads" }, @{ Where = "the lab's ISO folder"; Folder = "ozo-lab\ISO" }) {
+                $Root = New-LinuxHost
+                $Existing = Join-Path -Path $Root -ChildPath ($Folder + "\OZO-Linux-Lab-Debian.iso")
+                Set-Content -LiteralPath $Existing -Value "earlier run"
+                & $script:ScriptUnderTest -Linux
+                $global:LASTEXITCODE | Should -Be 0
+                Get-LogText | Should -Match ([Regex]::Escape("OZO-Linux-Lab-Debian results: Skipped, because " + $Existing + " already exists"))
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: Success"
+                Get-Content -LiteralPath $Existing | Should -Be "earlier run"
+            }
+            It "works in folders whose names hold [ and ]" {
+                $null = New-LinuxHost -RootSuffix " [1]"
+                & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $TestDrive)
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: .*Success"
+                $global:LASTEXITCODE | Should -Be 0
+            }
+        }
+
+        Describe "What is in a Linux ISO" {
+            It "has the build file under the installer's name, the menu without ozo.rootkey, and no key, when none is given" {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest -Linux
+                $AlmaLinux = Get-ISOText -Root $Root -Distribution "AlmaLinux"
+                $AlmaLinux | Should -Match "ks\.cfg\x00+build AlmaLinux\n"
+                $AlmaLinux | Should -Match "linux /vmlinuz quiet\nfor AlmaLinux\n"
+                $Debian = Get-ISOText -Root $Root -Distribution "Debian"
+                $Debian | Should -Match "preseed\.cfg\x00+build Debian\n"
+                ForEach ($Text in @($AlmaLinux, $Debian)) {
+                    $Text | Should -Not -Match "ozo\.rootkey"
+                    $Text | Should -Not -Match "\x00ozo-root-keys|[0-9A-F]ozo-root-keys"
+                }
+            }
+            It "has the key after the build file, and ozo.rootkey=1 on the boot line, in both ISOs, when a key is given" {
+                $Root = New-LinuxHost
+                $Path = New-KeyFile -Root $Root -Text ("# mine`r`n" + (New-OZOTestKey -Comment " user@host") + "`r`n`r`n" + (New-OZOTestKey -Type "ssh-rsa" -Comment " user@host"))
+                & $script:ScriptUnderTest -Linux -PublicKeyPath $Path
+                $global:LASTEXITCODE | Should -Be 0
+                $Keys = [Regex]::Escape((New-OZOTestKey -Comment "") + " ozo-lab-operator`n" + (New-OZOTestKey -Type "ssh-rsa" -Comment "") + " ozo-lab-operator`n")
+                ForEach ($Distribution in @("AlmaLinux", "Debian")) {
+                    $Text = Get-ISOText -Root $Root -Distribution $Distribution
+                    $Text | Should -MatchExactly ("build " + $Distribution + "\n(?s).*[0-9A-F]ozo-root-keys\.cfg\x00+" + $Keys + "\x00*070701[0-9A-F]+TRAILER!!!")
+                    $Text | Should -Match "linux /vmlinuz ozo\.rootkey=1 quiet\n"
+                    $Text | Should -Not -Match "user@host|# mine"
+                }
+                # The full path and the fingerprints are logged
+                Get-LogText | Should -Match ([Regex]::Escape("Using the public key file " + $Path + ": SHA256:YthoqqPw5H4RhXXx+9sqFPG+OqJfZziHaX63QZrI0kw, SHA256:bsU9M0Svy44RNoPMVQMgjWHtjLaLl65O923vIpZCyyU"))
+                Get-LogText | Should -Match "OZO-Linux-Lab-Debian results: Added root's SSH key SHA256:Ythoqq.*;Success"
+            }
+            It "uses the key as it was when it was first read, though the file changes during the run" {
+                $Root = New-LinuxHost
+                $global:OZOTestKeyPath = New-KeyFile -Root $Root
+                # The staging folder's check runs after the key is read and before the archive is built
+                Mock -CommandName Set-Acl -MockWith { [System.IO.File]::WriteAllText($global:OZOTestKeyPath, "changed") }
+                [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\stray.txt"), "x")
+                Mock -CommandName New-OZOLogger -MockWith {
+                    $Logger = [PSCustomObject]@{}
+                    $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ([String]$Message, [String]$Level) $global:OZOTestLog.Add([PSCustomObject]@{ Level = $Level; Message = $Message }); If ($Message -like "Using the public key file*") { [System.IO.File]::WriteAllText($global:OZOTestKeyPath, "changed") } }
+                    $Logger
+                }
+                & $script:ScriptUnderTest -Linux -PublicKeyPath $global:OZOTestKeyPath
+                [System.IO.File]::ReadAllText($global:OZOTestKeyPath) | Should -Be "changed"
+                (Get-ISOText -Root $Root -Distribution "AlmaLinux") | Should -MatchExactly ([Regex]::Escape((New-OZOTestKey -Comment "") + " ozo-lab-operator`n"))
+                Remove-Variable -Name OZOTestKeyPath -Scope Global
+            }
+            It "ignores any other file in the build folder, and warns" {
+                $Root = New-LinuxHost
+                $null = New-Item -ItemType Directory -Path (Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Debian\old")
+                # A stray copy isn't checked either, so its Windows line endings don't matter
+                [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Debian\Copy of preseed.cfg"), "stray`r`n")
+                [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Debian\old\ozo-linux-lab-debian-13-vm.cfg"), "stray`r`n")
+                & $script:ScriptUnderTest -Linux
+                $global:LASTEXITCODE | Should -Be 0
+                Get-ISOText -Root $Root -Distribution "Debian" | Should -Not -Match "stray"
+                $Warnings = @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" } | ForEach-Object { $_.Message })
+                $Warnings | Should -Be @(
+                    ("OZO-Linux-Lab-Debian: Ignoring " + (Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Debian\Copy of preseed.cfg") + ", which the ISO doesn't use"),
+                    ("OZO-Linux-Lab-Debian: Ignoring " + (Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Debian\old\ozo-linux-lab-debian-13-vm.cfg") + ", which the ISO doesn't use")
+                )
+            }
+            It "gives the ISO its permissions in the lab's ISO folder, before it moves to Downloads, and unblocks it there" {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest -Linux
+                $InLab = Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-Linux-Lab-Debian.iso"
+                Should -Invoke -CommandName Set-Acl -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $InLab -and $AclObject.AreAccessRulesProtected -eq $true }
+                Should -Invoke -CommandName Unblock-File -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $InLab }
+                @($global:OZOTestStaging | Where-Object { $_.Path -like "*OZO-Linux-Lab-Debian.staging" -and $_.AdminOnly -eq $true }).Count | Should -Be 1
+            }
+        }
+
+        Describe "Refusals" {
+            It "leaves no ISO, finished or not, and exits with 1, when <Case>" -ForEach @(
+                @{ Case = "the source ISO isn't the pinned one"; Message = "almalinux\.iso isn't the pinned ISO, the only version"; Break = { Param ($Root) $Path = Join-Path -Path $Root -ChildPath "ozo-lab\ISO\almalinux.iso"; $Bytes = [System.IO.File]::ReadAllBytes($Path); $Bytes[81919] = $Bytes[81919] -bxor 1; [System.IO.File]::WriteAllBytes($Path, $Bytes) } }
+                @{ Case = "the source ISO is missing"; Message = "almalinux\.iso does not exist"; Break = { Param ($Root) Remove-Item -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\almalinux.iso") } }
+                @{ Case = "the source ISO is empty"; Message = "almalinux\.iso isn't the pinned ISO"; Break = { Param ($Root) [System.IO.File]::WriteAllBytes((Join-Path -Path $Root -ChildPath "ozo-lab\ISO\almalinux.iso"), [Byte[]]@()) } }
+                @{ Case = "the ISO's menu isn't as expected"; Message = "Failed to customize a copy of .*copies of its boot menu"; Break = { $global:OZOTestLinuxTable[0].MenuCount = 3 } }
+                @{ Case = "the build folder is missing"; Message = "Builds\\AlmaLinux does not exist, because the lab folder is from an earlier version"; Break = { Param ($Root) Remove-Item -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux") -Recurse } }
+                @{ Case = "the build file is missing"; Message = "Builds\\AlmaLinux\\ozo-linux-lab-almalinux-10-vm\.cfg does not exist"; Break = { Param ($Root) Remove-Item -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg") } }
+                @{ Case = "the build file is empty"; Message = "Builds\\AlmaLinux\\ozo-linux-lab-almalinux-10-vm\.cfg is empty"; Break = { Param ($Root) [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg"), "") } }
+                @{ Case = "the build file has a carriage return"; Message = "Builds\\AlmaLinux\\ozo-linux-lab-almalinux-10-vm\.cfg has Windows line endings"; Break = { Param ($Root) [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg"), "a`nb`r`n") } }
+                @{ Case = "the build file has a UTF-8 byte-order mark"; Message = "Builds\\AlmaLinux\\ozo-linux-lab-almalinux-10-vm\.cfg starts with a byte-order mark"; Break = { Param ($Root) [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg"), "a", [System.Text.UTF8Encoding]::new($true)) } }
+                @{ Case = "the build file is UTF-16"; Message = "Builds\\AlmaLinux\\ozo-linux-lab-almalinux-10-vm\.cfg starts with a byte-order mark"; Break = { Param ($Root) [System.IO.File]::WriteAllText((Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg"), "a", [System.Text.Encoding]::Unicode) } }
+                @{ Case = "the Mount folder is missing"; Message = "Mount does not exist; run ozo-lab-implement-prerequisites"; Break = { Param ($Root) Remove-Item -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount"); $global:OZOTestRoot = $Root } }
+                @{ Case = "the move to Downloads fails"; Message = "Removed .*ISO\\OZO-Linux-Lab-AlmaLinux\.iso, because it couldn't be saved"; Break = { Mock -CommandName Move-Item -ParameterFilter { "$Destination" -like "*\Downloads\*" } -MockWith { Write-Error -Message "Injected failure" -ErrorAction Stop } } }
+            ) {
+                $Root = New-LinuxHost
+                # Leave only AlmaLinux in the table
+                $global:OZOTestLinuxTable = @($global:OZOTestLinuxTable[0])
+                . $Break $Root
+                & $script:ScriptUnderTest -Linux
+                Get-LogText | Should -Match ("OZO-Linux-Lab-AlmaLinux results: .*" + $Message)
+                Get-LogText | Should -Not -Match "Success"
+                If ($null -ne $global:OZOTestRoot) { $null = New-Item -ItemType Directory -Path (Join-Path -Path $global:OZOTestRoot -ChildPath "ozo-lab\Mount"); Remove-Variable -Name OZOTestRoot -Scope Global }
+                Assert-NothingBuilt -Root $Root
+            }
+            It "checks the customized copy, and leaves no ISO when the check fails" {
+                $Root = New-LinuxHost
+                # A third copy of the new menu is already in the source ISO, which only the check at the end can notice
+                $Image = New-OZOTestISO
+                $NewMenu = [System.Text.Encoding]::ASCII.GetBytes(("linux /vmlinuz quiet`nfor AlmaLinux`n").PadRight(270, [Char]10))
+                [Array]::Copy($NewMenu, 0, $Image, 29 * 2048, 270)
+                [System.IO.File]::WriteAllBytes((Join-Path -Path $Root -ChildPath "ozo-lab\ISO\almalinux.iso"), $Image)
+                $global:OZOTestLinuxTable = @(, (New-OZOTestDefinition -Image $Image))
+                & $script:ScriptUnderTest -Linux
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: Failed to customize a copy of .* the customized ISO's boot menu is wrong"
+                Assert-NothingBuilt -Root $Root
+            }
+            It "refuses a junction in the build folder, and reads nothing from it" {
+                $Root = New-LinuxHost
+                $Target = Join-Path -Path $Root -ChildPath "elsewhere"
+                $null = New-Item -ItemType Directory -Path $Target
+                $Link = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\link"
+                $null = New-Item -ItemType Junction -Path $Link -Target $Target
+                & $script:ScriptUnderTest -Linux
+                Get-LogText | Should -Match ([Regex]::Escape("OZO-Linux-Lab-AlmaLinux results: " + $Link + " is a junction or symbolic link"))
+                @($global:OZOTestRoboCopy | Where-Object { $_ -like "*Builds\AlmaLinux*" }).Count | Should -Be 0
+                Get-ISOText -Root $Root -Distribution "AlmaLinux" | Should -Be ""
+                $global:LASTEXITCODE | Should -Be 1
+                [System.IO.Directory]::Delete($Link)
+            }
+            It "removes a staging folder, and the unfinished ISO in it, left by an interrupted run, and builds the ISO" {
+                $Root = New-LinuxHost
+                $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-Linux-Lab-Debian.staging"
+                $null = New-Item -ItemType Directory -Path $Staging
+                Set-Content -LiteralPath (Join-Path -Path $Staging -ChildPath "OZO-Linux-Lab-Debian.iso") -Value "interrupted"
+                & $script:ScriptUnderTest -Linux
+                Get-LogText | Should -Match "OZO-Linux-Lab-Debian results: Removing the staging folder .*;Success"
+                (Get-ISOText -Root $Root -Distribution "Debian").Length | Should -Be (41 * 2048)
+            }
+            It "checks the staged copy, not Builds, which the operator can change during the run" {
+                $Root = New-LinuxHost
+                # The staged copy is bad though the file in Builds is good, as it is if the operator swaps it after the copy
+                Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\Robocopy.exe" } -MockWith {
+                    If ("$ArgumentList" -match '^"(.+?)" "(.+?)" ') {
+                        $null = [System.IO.Directory]::CreateDirectory($Matches[2])
+                        [System.IO.File]::WriteAllText((Join-Path -Path $Matches[2] -ChildPath "ozo-linux-lab-debian-13-vm.cfg"), "bad`r`n")
+                    }
+                    [PSCustomObject]@{ ExitCode = 1 }
+                }
+                $global:OZOTestLinuxTable = @($global:OZOTestLinuxTable[1])
+                & $script:ScriptUnderTest -Linux
+                Get-LogText | Should -Match "ozo-linux-lab-debian-13-vm\.cfg has Windows line endings"
+                Assert-NothingBuilt -Root $Root
+            }
+            It "reads the staged copy, never Builds, after the copy" {
+                $Root = New-LinuxHost
+                $global:OZOTestBuildFile = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Debian\ozo-linux-lab-debian-13-vm.cfg"
+                # The operator swaps the file while robocopy runs, just after it is copied
+                Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\Robocopy.exe" } -MockWith {
+                    If ("$ArgumentList" -match '^"(.+?)" "(.+?)" ') {
+                        $null = [System.IO.Directory]::CreateDirectory($Matches[2])
+                        ForEach ($File in [System.IO.Directory]::GetFiles($Matches[1])) { [System.IO.File]::Copy($File, (Join-Path -Path $Matches[2] -ChildPath ([System.IO.Path]::GetFileName($File)))) }
+                    }
+                    [System.IO.File]::WriteAllText($global:OZOTestBuildFile, "swapped`n")
+                    [PSCustomObject]@{ ExitCode = 1 }
+                }
+                $global:OZOTestLinuxTable = @($global:OZOTestLinuxTable[1])
+                & $script:ScriptUnderTest -Linux
+                Get-ISOText -Root $Root -Distribution "Debian" | Should -Match "preseed\.cfg\x00+build Debian\n"
+                Remove-Variable -Name OZOTestBuildFile -Scope Global
+            }
+        }
+
+        Describe "Public key" {
+            It "fails, naming the file to delete, when a key is given and the ISO already exists in <Where>" -ForEach @(@{ Where = "Downloads"; Folder = "Users\tester\Downloads" }, @{ Where = "the lab's ISO folder"; Folder = "ozo-lab\ISO" }) {
+                $Root = New-LinuxHost
+                $Existing = Join-Path -Path $Root -ChildPath ($Folder + "\OZO-Linux-Lab-Debian.iso")
+                Set-Content -LiteralPath $Existing -Value "earlier run"
+                & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $Root)
+                $global:LASTEXITCODE | Should -Be 1
+                Get-LogText | Should -Match ([Regex]::Escape("OZO-Linux-Lab-Debian results: Not built, because " + $Existing + " already exists and may not have the key given with -PublicKeyPath; delete it and run this script again"))
+                Get-LogText | Should -Not -Match "Skipped"
+                Get-Content -LiteralPath $Existing | Should -Be "earlier run"
+                # The other Linux ISO is still built
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: .*Success"
+            }
+            It "names both files when the ISO exists in both places" {
+                $Root = New-LinuxHost
+                ForEach ($Folder in @("Users\tester\Downloads", "ozo-lab\ISO")) { Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath ($Folder + "\OZO-Linux-Lab-Debian.iso")) -Value "earlier run" }
+                & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $Root)
+                $Results = @($global:OZOTestLog | Where-Object { $_.Message -like "OZO-Linux-Lab-Debian results:*" })[0].Message
+                [Regex]::Matches($Results, "delete it").Count | Should -Be 2
+            }
+            It "stops the whole run, Windows ISOs included, showing none of the content, when the file <Case>" -ForEach @(
+                @{ Case = "holds a private key"; Reason = "line 1 starts a private key"; Make = { "-----BEGIN OPENSSH PRIV" + "ATE KEY-----`nMARKER`n" } }
+                @{ Case = "holds a good key and a bad line"; Reason = "line 2 isn't an OpenSSH public key"; Make = { (New-OZOTestKey) + "`nMARKER" } }
+                @{ Case = "is empty"; Reason = "it has no public key"; Make = { "" } }
+                @{ Case = "is too long"; Reason = "longer than 16 KB"; Make = { "MARKER" * 5000 } }
+            ) {
+                $Root = New-LinuxHost
+                $Text = . $Make
+                $Path = New-KeyFile -Root $Root -Text $Text
+                & $script:ScriptUnderTest -PublicKeyPath $Path
+                Assert-NothingBuilt -Root $Root
+                $global:OZOTestStaging.Count | Should -Be 0
+                Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
+                $Errors = @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" })
+                $Errors.Count | Should -Be 1
+                $Errors[0].Message | Should -Match ([Regex]::Escape("The public key file " + $Path + " can't be used: ") + ".*" + $Reason)
+                Get-LogText | Should -Not -Match "MARKER|AAAA"
+            }
+            It "refuses a path that <Case>, without <Hidden>, and stops the whole run" -ForEach @(
+                @{ Case = "is a pasted key"; Hidden = "showing it"; Make = { New-OZOTestKey -Comment " MARKER" }; Reason = "takes the path of a file, not the key itself" }
+                @{ Case = "is a pasted key with options"; Hidden = "showing it"; Make = { 'from="MARKER" ' + (New-OZOTestKey) }; Reason = "takes the path of a file, not the key itself" }
+                @{ Case = "is a pasted private key"; Hidden = "showing it"; Make = { "-----BEGIN OPENSSH PRIV" + "ATE KEY-----`nMARKER" }; Reason = "takes the path of a file, not the key itself" }
+                @{ Case = "is a long run of base64"; Hidden = "showing it"; Make = { "MARKER" * 20 }; Reason = "takes the path of a file, not the key itself" }
+                @{ Case = "is on the network"; Hidden = "touching it"; Make = { "\\MARKER\share\key.pub" }; Reason = "must be on this computer" }
+                @{ Case = "is on the network, with forward slashes"; Hidden = "touching it"; Make = { "//MARKER/share/key.pub" }; Reason = "must be on this computer" }
+                @{ Case = "is on the network, with its provider"; Hidden = "touching it"; Make = { "Microsoft.PowerShell.Core\FileSystem::\\MARKER\share\key.pub" }; Reason = "must be on this computer" }
+                @{ Case = "is a device"; Hidden = "touching it"; Make = { "\\.\C:\MARKER" }; Reason = "must be on this computer" }
+                @{ Case = "is in the registry"; Hidden = "reading it"; Make = { "HKCU:\MARKER" }; Reason = "the path isn't valid" }
+                @{ Case = "is on a drive that doesn't exist"; Hidden = "showing it"; Make = { "MARKER:\key.pub" }; Reason = "the path isn't valid" }
+                @{ Case = "is empty, as an unset variable is"; Hidden = "building keyless ISOs"; Make = { "" }; Reason = "the path is empty" }
+            ) {
+                $Root = New-LinuxHost
+                $Value = . $Make
+                & $script:ScriptUnderTest -PublicKeyPath $Value
+                Assert-NothingBuilt -Root $Root
+                $Errors = @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" })
+                $Errors.Count | Should -Be 1
+                $Errors[0].Message | Should -Match ("^The public key file given with -PublicKeyPath can't be used: .*" + $Reason)
+                Get-LogText | Should -Not -Match "MARKER|AAAA"
+            }
+            It "refuses a drive letter that leads to the network" {
+                # DriveInfo's answer can't be faked, so the guard is checked in the script's text
+                $script:Text | Should -Match 'DriveInfo\]::new\(.*\)\.DriveType -eq \[System\.IO\.DriveType\]::Network'
+            }
+            It "names a file that doesn't exist, and a folder" -ForEach @("missing.pub", "Users") {
+                $Root = New-LinuxHost
+                $Path = Join-Path -Path $Root -ChildPath $_
+                & $script:ScriptUnderTest -PublicKeyPath $Path
+                Get-LogText | Should -Match ([Regex]::Escape("The public key file " + $Path + " can't be used: the file doesn't exist. No ISO was built."))
+                Assert-NothingBuilt -Root $Root
+            }
+            It "resolves a relative path against PowerShell's location" {
+                $Root = New-LinuxHost
+                $Path = New-KeyFile -Root $Root
+                Push-Location -LiteralPath $Root
+                Try { & $script:ScriptUnderTest -Linux -PublicKeyPath ".\key.pub" } Finally { Pop-Location }
+                Get-LogText | Should -Match ([Regex]::Escape("Using the public key file " + $Path + ": SHA256:"))
+                $global:LASTEXITCODE | Should -Be 0
+            }
+            It "refuses a file that another program has locked, without showing the system's error" {
+                $Root = New-LinuxHost
+                $Path = New-KeyFile -Root $Root
+                $Lock = [System.IO.File]::Open($Path, "Open", "ReadWrite", "None")
+                Try { & $script:ScriptUnderTest -PublicKeyPath $Path } Finally { $Lock.Dispose() }
+                Get-LogText | Should -Match ([Regex]::Escape("The public key file " + $Path + " can't be used: it couldn't be read."))
+                Assert-NothingBuilt -Root $Root
+            }
+            It "with -AD only, ignores <Case>: it isn't read, checked or mentioned" -ForEach @(
+                @{ Case = "a bad key file"; Make = { Param ($Root) New-KeyFile -Root $Root -Text "MARKER" } }
+                @{ Case = "a path that doesn't exist"; Make = { "Z:\MARKER\key.pub" } }
+                @{ Case = "a network path"; Make = { "\\MARKER\share\key.pub" } }
+                @{ Case = "an empty path"; Make = { "" } }
+            ) {
+                $Root = New-LinuxHost
+                $Value = . $Make $Root
+                & $script:ScriptUnderTest -AD -PublicKeyPath $Value
+                $global:LASTEXITCODE | Should -Be 0
+                Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+                Get-LogText | Should -Not -Match "key|MARKER"
+            }
+            It "refuses a build file that doesn't handle a key, when one is given, and builds it when none is" {
+                $Root = New-LinuxHost
+                $File = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg"
+                [System.IO.File]::WriteAllText($File, "an earlier release`n")
+                $global:OZOTestLinuxTable = @($global:OZOTestLinuxTable[0])
+                & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $Root)
+                Get-LogText | Should -Match ([Regex]::Escape($File + " doesn't add an SSH key"))
+                Get-LogText | Should -Not -Match "Added root's"
+                Assert-NothingBuilt -Root $Root
+                & $script:ScriptUnderTest -Linux
+                $global:LASTEXITCODE | Should -Be 0
+            }
+            It "doesn't say the key was added when the ISO fails its check" {
+                $Root = New-LinuxHost
+                $global:OZOTestLinuxTable[0].MenuCount = 3
+                & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $Root)
+                @($global:OZOTestLog | Where-Object { $_.Message -like "OZO-Linux-Lab-AlmaLinux results:*Added*" }).Count | Should -Be 0
+                @($global:OZOTestLog | Where-Object { $_.Message -like "OZO-Linux-Lab-Debian results:*Added*" }).Count | Should -Be 1
+            }
+            It "warns about a short RSA key" {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $Root -Text (New-OZOTestKey -Type "ssh-rsa" -Bits 2048))
+                @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "*line 1 is an RSA key of 2048 bits*" }).Count | Should -Be 1
+                $global:LASTEXITCODE | Should -Be 0
+            }
         }
     }
 
@@ -1094,9 +1525,9 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-TestHost
             Mock -CommandName Move-Item -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { "$Destination" -like "*\Downloads\*" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Failed to move the custom ISO from .* with error .*Injected failure"
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Failed to move the custom ISO from .* with error .*Injected failure"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to move the custom ISO from .* with error .*Injected failure"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to move the custom ISO from .* with error .*Injected failure"
             Get-LogText | Should -Not -Match "results: Success"
             # The new ISO was unblocked in the lab's ISO folder before the move, never in Downloads
             Should -Invoke -CommandName Unblock-File -Times 0 -Exactly -ParameterFilter { "$LiteralPath" -like "*\Downloads\*" }
@@ -1104,14 +1535,77 @@ Describe "ozo-ad-lab-customize-isos" {
             Should -Invoke -CommandName Start-Process -Times 2 -Exactly -ParameterFilter { $FilePath -like "*\oscdimg.exe" }
             $global:LASTEXITCODE | Should -Be 1
         }
+        Context "unfinished and unsaved ISOs" {
+            BeforeEach {
+                # The fake oscdimg writes its output even when it fails, as a real run that stops part-way does, and moves of ISOs are real
+                Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\oscdimg.exe" } -MockWith {
+                    If ("$ArgumentList" -match '"([^"]+)"$') { [System.IO.File]::WriteAllText($Matches[1], "iso") }
+                    [PSCustomObject]@{ ExitCode = $global:OZOTestExitCode }
+                }
+                Mock -CommandName Move-Item -ParameterFilter { "$LiteralPath" -like "*.iso" } -MockWith { [System.IO.File]::Move([String]$LiteralPath, [String]$Destination) }
+            }
+            It "regression: leaves no partial ISO when oscdimg fails, so the next run builds it instead of skipping it" {
+                $Root = New-TestHost
+                $global:OZOTestExitCode = 5
+                & $script:ScriptUnderTest -AD
+                $global:LASTEXITCODE | Should -Be 1
+                # Only the two source ISOs may be left
+                @(Get-ChildItem -LiteralPath $Root -Recurse -Filter "OZO-*.iso").Count | Should -Be 0
+                $global:OZOTestExitCode = 0
+                $global:OZOTestLog.Clear()
+                & $script:ScriptUnderTest -AD
+                $global:LASTEXITCODE | Should -Be 0
+                Get-LogText | Should -Not -Match "Skipped"
+                ForEach ($Name in @("Client", "Server")) { Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\OZO-AD-Lab-Windows-" + $Name + ".iso")) | Should -BeTrue }
+            }
+            It "regression: leaves no ISO in the lab's ISO folder when <Case>, so the next run builds it instead of skipping it" -ForEach @(
+                @{ Case = "the move to Downloads fails"; Break = { Mock -CommandName Move-Item -ParameterFilter { "$Destination" -like "*\Downloads\*" } -MockWith { Write-Error -Message "Injected failure" -ErrorAction Stop } } }
+                @{ Case = "its permissions can't be set"; Break = { Mock -CommandName Set-Acl -MockWith { Write-Error -Message "Injected failure" } } }
+                @{ Case = "it can't be unblocked"; Break = { Mock -CommandName Unblock-File -MockWith { Write-Error -Message "Injected failure" } } }
+            ) {
+                $Root = New-TestHost
+                . $Break
+                & $script:ScriptUnderTest -AD
+                $global:LASTEXITCODE | Should -Be 1
+                @(Get-ChildItem -LiteralPath $Root -Recurse -Filter "OZO-*.iso").Count | Should -Be 0
+                Get-LogText | Should -Match ([Regex]::Escape("Removed " + (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Windows-Client.iso") + ", because it couldn't be saved"))
+            }
+            It "never removes an ISO that appeared in the lab's ISO folder during the build, and doesn't replace it" {
+                $Root = New-TestHost
+                $global:OZOTestAppeared = Join-Path -Path $Root -ChildPath "ozo-lab\ISO\OZO-AD-Lab-Windows-Client.iso"
+                Mock -CommandName Export-WindowsImage -MockWith { [System.IO.File]::WriteAllText($global:OZOTestAppeared, "not ours") }
+                & $script:ScriptUnderTest -AD
+                Get-Content -LiteralPath $global:OZOTestAppeared | Should -Be "not ours"
+                Get-LogText | Should -Match "Client results: Failed to move the finished ISO from"
+                $global:LASTEXITCODE | Should -Be 1
+                Remove-Variable -Name OZOTestAppeared -Scope Global
+            }
+            It "removes an unfinished ISO left by an interrupted run before creating a new one" {
+                $Root = New-TestHost
+                $Partial = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.partial.iso"
+                Set-Content -LiteralPath $Partial -Value "interrupted"
+                Mock -CommandName Export-WindowsImage -MockWith { If ("$DestinationImagePath" -like "*Client.staging*") { $global:OZOTestLeftover = Test-Path -LiteralPath $Partial } }
+                & $script:ScriptUnderTest -AD
+                $global:OZOTestLeftover | Should -BeFalse
+                Remove-Variable -Name OZOTestLeftover -Scope Global
+                $global:LASTEXITCODE | Should -Be 0
+            }
+        }
+        It "regression: logs the results of an ISO that can't be built as an error, and of one that is built or skipped as information" {
+            $Root = New-TestHost
+            Remove-Item -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO\microsoft-windows-client-evaluation.iso")
+            & $script:ScriptUnderTest -AD
+            @($global:OZOTestLog | Where-Object { $_.Message -like "*Client results: *" }).Level | Should -Be "Error"
+            @($global:OZOTestLog | Where-Object { $_.Message -like "*Server results: *" }).Level | Should -Be "Information"
+        }
         It "reports a failed Unblock-File of the new ISO before the move, with the remedy, doesn't move it and exits with 1" {
             $Root = New-TestHost
             Mock -CommandName Unblock-File -MockWith { Write-Error -Message "Injected unblock failure" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            ForEach ($Label in @("OZO-AD-Lab-Client", "OZO-AD-Lab-Server")) {
+            & $script:ScriptUnderTest -AD
+            ForEach ($Label in @("OZO-AD-Lab-Windows-Client", "OZO-AD-Lab-Windows-Server")) {
                 $InLab = Join-Path -Path $Root -ChildPath ("ozo-lab\ISO\" + $Label + ".iso")
-                Get-LogText | Should -Match ([Regex]::Escape($Label + " results: Failed to unblock " + $InLab + ", before moving it to your Downloads folder, with error ") + ".*Injected unblock failure" + [Regex]::Escape("; delete it and run this script again"))
+                Get-LogText | Should -Match ([Regex]::Escape($Label + " results: Failed to unblock " + $InLab + ", before moving it to your Downloads folder, with error ") + ".*Injected unblock failure" + [Regex]::Escape("; run this script again"))
             }
             Get-LogText | Should -Not -Match "results: Success"
             Should -Invoke -CommandName Move-Item -Times 0 -Exactly -ParameterFilter { "$Destination" -like "*\Downloads\*" }
@@ -1122,8 +1616,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-TestHost
             Mock -CommandName Set-Acl -MockWith { Write-Error -Message "Injected ACL failure" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Failed to set the permissions of .* with error .*Injected ACL failure; delete it and run this script again"
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to set the permissions of .* with error .*Injected ACL failure; run this script again"
             Should -Invoke -CommandName Move-Item -Times 0 -Exactly -ParameterFilter { "$Destination" -like "*\Downloads\*" }
             $global:LASTEXITCODE | Should -Be 1
         }
@@ -1131,8 +1625,8 @@ Describe "ozo-ad-lab-customize-isos" {
             $Root = New-TestHost
             Mock -CommandName Move-Item -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { "$LiteralPath" -like "*\sources\install.wim" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Client results: Failed to move " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Client.staging\sources\install.wim") + " to " + (Join-Path -Path $Root -ChildPath "ozo-lab\WIM\Windows Client")))
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Failed to move " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging\sources\install.wim") + " to " + (Join-Path -Path $Root -ChildPath "ozo-lab\WIM\Windows Client")))
             Get-LogText | Should -Not -Match "results: Success"
             Should -Invoke -CommandName Export-WindowsImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\oscdimg.exe" }
@@ -1142,9 +1636,9 @@ Describe "ozo-ad-lab-customize-isos" {
             $null = New-TestHost
             Mock -CommandName Dismount-DiskImage -MockWith { Write-Error -Message "Injected failure" }
             $global:LASTEXITCODE = -1
-            & $script:ScriptUnderTest
-            Get-LogText | Should -Match "OZO-AD-Lab-Client results: Failed to dismount "
-            Get-LogText | Should -Match "OZO-AD-Lab-Server results: Failed to dismount "
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to dismount "
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to dismount "
             Get-LogText | Should -Not -Match "results: Success"
             # The Finally block tries again, because the ISO is still recorded as mounted
             Should -Invoke -CommandName Dismount-DiskImage -Times 4 -Exactly

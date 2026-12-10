@@ -7,8 +7,8 @@ BeforeAll {
     If ($script:Elevated -eq $false) { $script:SkipReason = "the live tests need an elevated session" }
     ElseIf ((Test-Path -LiteralPath $script:Oscdimg) -eq $false) { $script:SkipReason = "oscdimg.exe isn't installed" }
     # Load the script's classes from a copy without its #Requires lines, so OZOLogger needn't be installed
-    $Text = Get-Content -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-ad-lab-customize-isos.ps1") -Raw
-    $Copy = Join-Path -Path $TestDrive -ChildPath "ozo-ad-lab-customize-isos.ps1"
+    $Text = Get-Content -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1") -Raw
+    $Copy = Join-Path -Path $TestDrive -ChildPath "ozo-lab-customize-isos.ps1"
     Set-Content -LiteralPath $Copy -Value ($Text -replace '(?m)^#Requires .*\r?$', '') -Encoding Ascii
     . $Copy
     # Lay out a fake lab with a space and brackets in its path, and build a tiny ISO with one file in it

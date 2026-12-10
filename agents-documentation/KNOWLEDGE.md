@@ -11,13 +11,25 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 - Local tooling: Pester 6.2.0, PSScriptAnalyzer 1.25.0, OZO 1.7.0, OZOLogger 1.1.0. **Verified** (2026-12-04).
 - A real run needs elevation, the ADK's `oscdimg.exe`, both evaluation ISOs (about 10 GB together) and tens of GB of free space. **Inferred** from the code.
 
+## Linux ISOs and the rename (Pshelly, 2026-12-09; read before the older entries below)
+
+Older entries below use the old script name, `-OZOADLabDir` and pre-rename line numbers.
+
+- **Classes:** `OzoISOBase` (shared: staging, link checks, existing-ISO check, saving), `OzoISO` (Windows) and `OzoLinuxISO` inherit it; `OzoISOPatch` patches any `Stream`; `OzoPublicKey` is bytes in, lines and fingerprints out. The pins, menus and paths are one table, `[OzoLinuxISO]::GetDefinitions()`.
+- **Both real ISOs, patched through `OzoISOPatch` unelevated (Verified):** byte-identical on 7 and 5.1, 5.8-9.7 s each with checks; mounted in WSL with Rock Ridge, Joliet and plain ISO 9660, only the menu and the repointed file differ; `cpio` lists `ks.cfg` / `preseed.cfg`, same bytes as OZO-Lab's. With no key: AlmaLinux SHA-256 `9648e03b...7b882`, Debian `c74dc452...8e1a1` (they change with the build files).
+- **Never in `ISO\`:** an unfinished ISO (Windows builds to `Mount\<label>.partial.iso`, Linux in staging); a finished one that can't be saved in Downloads is removed, so the next run builds it.
+- **`-PublicKeyPath`'s empty check is in the script's body,** not `[ValidateNotNullOrEmpty()]`: with `-AD` only the parameter must be ignored, even empty.
+- **An ECDSA key that isn't a point on its curve passes** the customizer's check (as does any damaged key of the right shape); the installers' `ssh-keygen` refuses it. OpenSSH's own `ssh-keygen -l` refused the tests' counted-up ECDSA points (Verified).
+- **Nothing in `OzoPublicKey` passes the file's content to a cmdlet:** module logging (event 4103) would record it.
+- **Tests:** `Tests/Support/OZOTestISO.ps1` writes a 40-sector ISO from the standard and generates keys at run time. Dot-sourcing the same script copy that other tests run with `&` made a later run fail with "Unable to cast object of type 'OzoLinuxISO' to type 'OzoISOBase'" (**Observed**, Pester 6.2, 7), so dot-sourcing tests use `classes.ps1`. Running the script three times in one session with `&` works on both editions (Verified).
+
 ## Architecture and key facts
 
 - Version 1.0.1 (`PSScriptInfo` and CHANGELOG agree). `#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.7.0"},OZOLogger -Version 5.1 -RunAsAdministrator`. The only script in the family with `#Requires -Version`. **Verified**.
 - One parameter, `-OZOADLabDir` (default `$Env:SystemDrive\ozo-ad-lab`). `[CmdletBinding(SupportsShouldProcess = $true)]`. **Verified**.
 - `Main` builds two `OzoISO` objects; each constructor runs the pipeline: validate, `Mount-DiskImage`, copy contents into `Builds\<Client|Server>`, `Dismount-DiskImage`, move `sources\install.wim` to `WIM\<Windows Client|Windows Server>`, `Export-WindowsImage` one index back (client index 1, server index 2), `oscdimg.exe -u2 -udfver102 -t -l<label> -b<efisys.bin> <build dir> <output>`, move the ISO to `%USERPROFILE%\Downloads` and `Unblock-File` it. Results are only logged via OZOLogger; nothing is output and the exit code is always 0. **Verified** (lines 36-287).
 - An ISO is skipped if the customised ISO already exists in Downloads or in `ISO\`, and since D6 (2026-12-05) a skipped ISO doesn't change the exit code, so a rerun after a successful run exits 0. A skip in Downloads first calls `Unblock-File` (harmless on an unblocked file; checked on 7 and 5.1); if that fails, the ISO isn't marked skipped, the failure is logged and the run exits 1. A skip records "Skipped, because <path> already exists…" and sets `$Skipped` (`ozo-ad-lab-customize-isos.ps1:178-192; unblock in `UnblockISO`, :389-404`); exit 1 only for an ISO that was neither built nor skipped (`:129-130`). An ISO found only in the lab's `ISO\` folder is skipped too, and isn't moved to Downloads. **Verified** (unit tests, Pshelly).
-- Output names `OZO-AD-Lab-Client.iso` and `OZO-AD-Lab-Server.iso` in Downloads are the defaults consumed by OZO-AD-Lab-Create-VMs and checked by OZO-AD-Lab-Implement-Installation-Prerequisites. **Verified** (cross-reading).
+- Output names `OZO-AD-Lab-Windows-Client.iso` and `OZO-AD-Lab-Windows-Server.iso` in Downloads are the defaults consumed by OZO-AD-Lab-Create-VMs and checked by OZO-AD-Lab-Implement-Installation-Prerequisites. **Verified** (cross-reading).
 - Server index 2 is assumed to be the edition the answer file expects (the OZO-AD-Lab repo has a catalog for `Windows Server 2025 SERVERSTANDARD`). **Inferred**; confirm in M1.
 
 - **Live tests** (elevated, need the ADK): `Invoke-Pester -Path .\Tests\Live -Output Detailed` (5.1: `Import-Module Pester -MinimumVersion 5.5.0` first). They build a tiny ISO in `TestDrive`, mount it at a folder through the script's own methods, and simulate a stale mount point. Unelevated they skip with a reason (1 passed, 2 skipped on 7 and 5.1, 2026-12-07). **Not yet run elevated.**

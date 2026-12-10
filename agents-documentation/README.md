@@ -1,10 +1,9 @@
 # Agent documentation: OZO Lab Customize ISOs
 
-**Seeded on 2026-12-09 from OZO-AD-Lab-Customize-ISOs (D12).** The script, its
-tests and most text below still use the old name until the linux-isos plan's
-step 1 renames them.
+**Seeded on 2026-12-09 from OZO-AD-Lab-Customize-ISOs (D12),** and renamed the
+same day.
 
-A single interactive PowerShell script, `ozo-ad-lab-customize-isos.ps1`, published to the PowerShell Gallery. It turns the Microsoft Windows 11 Enterprise and Windows Server 2025 evaluation ISOs into two customised, unattended-install ISOs (`OZO-AD-Lab-Client.iso`, `OZO-AD-Lab-Server.iso`) by copying each ISO's contents into the OZO-AD-Lab `Builds\Windows Client` or `Builds\Windows Server` folder (which holds the answer file and build scripts), exporting a single edition from `install.wim`, and rebuilding the ISO with the ADK's `oscdimg.exe`. It automates Part II ("Customize the Installer ISOs") of the One Zero One AD Lab write-up.
+A single interactive PowerShell script, `ozo-lab-customize-isos.ps1`, to be published to the PowerShell Gallery. It builds two Linux installer ISOs (`OZO-Linux-Lab-AlmaLinux.iso`, `OZO-Linux-Lab-Debian.iso`) by patching the distributions' own, and two Windows ones. It turns the Microsoft Windows 11 Enterprise and Windows Server 2025 evaluation ISOs into two customised, unattended-install ISOs (`OZO-AD-Lab-Windows-Client.iso`, `OZO-AD-Lab-Windows-Server.iso`) by copying each ISO's contents into the OZO-AD-Lab `Builds\Windows Client` or `Builds\Windows Server` folder (which holds the answer file and build scripts), exporting a single edition from `install.wim`, and rebuilding the ISO with the ADK's `oscdimg.exe`. It automates Part II ("Customize the Installer ISOs") of the One Zero One AD Lab write-up.
 
 These files carry project state between sessions. They're written for an
 agent, but they're readable by the operator. They're maintained by the
@@ -25,8 +24,8 @@ Approved plans are kept in [plans/](plans/), named
 ## Other project docs
 
 - [../README.md](../README.md): user-facing description, parameters and examples.
-- [../CHANGELOG.md](../CHANGELOG.md): release history (current version 1.0.1).
-- [../ozo-ad-lab-customize-isos.ps1](../ozo-ad-lab-customize-isos.ps1): the script, with comment-based help and `PSScriptInfo`.
+- [../CHANGELOG.md](../CHANGELOG.md): release history (version 1.0.0, not yet released).
+- [../ozo-lab-customize-isos.ps1](../ozo-lab-customize-isos.ps1): the script, with comment-based help and `PSScriptInfo`.
 - Sibling repos (all in `~/Git/Orchestrator/`): OZO-AD-Lab (the `Builds/` content baked into the ISOs), OZO-AD-Lab-Implement-Customization-Prerequisites (the previous step), OZO-AD-Lab-Implement-Installation-Prerequisites, OZO-AD-Lab-Create-VMs, OZO-AD-Lab-Install-VMs.
 - Lab notes shared across projects: `~/Git/Orchestrator/claude/labs/ozo-ad-lab.md`.
 

@@ -82,3 +82,12 @@ supersedes the old one, and note that in the old entry.
 - **Decision (the human):** `Builds\Client` and `Builds\Server` are now `Builds\Windows Client` and `Builds\Windows Server`, beside `AlmaLinux` and `Debian`. `[Main]::ResolveBuildDir` still uses an old name when only that exists, because a `C:\ozo-ad-lab` from an earlier version has it.
 - **Also:** the Linux originals are `<lab>\ISO\almalinux.iso` and `debian.iso`; the finished ISOs are `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso`. A plain `almalinux.iso` in Downloads was rejected: an ISO that erases a disk shouldn't look like an ordinary installer.
 - The old repo was archived early, the same day (D12 said at publication).
+
+## D14: Linux ISO answers, Windows ISO names, and keeping a finished ISO (2026-12-10)
+
+- **Decision (the human):** the six answers in the linux-isos plan ("For the
+  human to decide: answered"), and decision 12 there, the Windows ISOs' names.
+- **Decision (the human):** a finished ISO that can't be saved to *Downloads*
+  is kept in the lab's `ISO` folder and reported, so the processing time isn't
+  wasted; `-AD` with a key says the key was ignored. Not built yet.
+- **Alternative:** delete and rebuild (Pshelly's first build).

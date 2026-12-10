@@ -1,7 +1,7 @@
 # ozo-lab-customize-isos: Linux ISOs, plan 1
 
-**Status: reviewed; not built.** The human's decisions are made apart from
-the six in "For the human to decide". Where the text below still says
+**Status: reviewed; being built.** The human's decisions are all made,
+including the six answers after step 3b (2026-12-09). Where the text below still says
 one Enter, "Decisions" wins: **a 60-second countdown**. Written as a draft (Linny, 2026-12-09; PowerShell side by Pshelly
 and security review by PaulBlart the same day). The PowerShell isn't written.
 The ISO method was tried with throwaway prototypes: Linny's in Python, which
@@ -37,14 +37,11 @@ A booted lab ISO erases the first disk. So:
   ("Decisions", 1). Its one entry says it erases the disk.
 - **The disk guards stay** in the kickstart and preseed. They're no
   protection against booting the right VM by mistake.
-- **The guards must also check for a Hyper-V VM** (PaulBlart P1, Medium; Linny
-  builds it). They test only the disk's size today, so an ordinary PC passes.
-  `%pre` and `partman/early_command` also require
-  `/sys/class/dmi/id/sys_vendor` = `Microsoft Corporation` and `product_name` =
-  `Virtual Machine`. The menu entry names the VM it's for. Step 3b adds to this.
+- **The guards also check for a Hyper-V VM** (PaulBlart P1). Built and tested
+  2026-12-09 (Linny, OZO-Lab); see "Guards and key blocks: results" in step 3.
 - **UEFI only.** The lab VMs are Generation 2. On a BIOS computer, the lab's
-  hands-off install must not start (step 3 below). Debian's ISOLINUX may still
-  offer a `boot:` prompt for the stock, interactive installer (untested).
+  hands-off install doesn't start: the distribution's own menu and interactive
+  installer do, unchanged (step 3).
 - Nothing on the ISO is secret, but it's still labelled and not published.
 
 ## How to rebuild a Linux ISO on Windows
@@ -52,28 +49,22 @@ A booted lab ISO erases the first disk. So:
 **Recommended: patch the ISO in PowerShell, with no other tool.** Copy the
 original byte for byte, then:
 
-1. **Add one small archive.** Append a cpio ("newc") archive to the end of the
-   file, holding `/preseed.cfg` (Debian) or `/ks.cfg` (AlmaLinux), and Debian's
-   companion files under `/ozo/`. Not gzipped: it's about 13 KB, the kernel
-   reads plain cpio after a compressed one (**Inferred**; Linny tests it), and
-   the file can be checked by eye. If it doesn't boot, gzip it with
-   `GZipStream`. List a folder (`ozo`) before its files, because the kernel
-   doesn't create missing folders.
+1. **Add one small archive.** Append a plain cpio ("newc") archive to the end of
+   the file. Its entries are in step 3, "What the customizer writes".
 2. **Replace the boot menu in place.** Overwrite `grub.cfg` with a one-entry
    menu of the same length, padded with newlines. Debian has one copy
    (`/boot/grub/grub.cfg`, 6,115 bytes). AlmaLinux has two identical ones
    (1,600 bytes): `/EFI/BOOT/grub.cfg`, and one inside the hidden EFI boot
    image, which is the one the firmware uses. Find them by content, scanning
    the whole file (2 seconds), and check that one hit is where the directory
-   record says.
+   record says. (AlmaLinux's BIOS menu, `/boot/grub2/grub.cfg`, is a different
+   file, and stays as it is.)
 3. **Point a file at the archive.** Change one directory record (its start
    and size, in both byte orders), in the ISO 9660 and the Joliet tree, and
    the volume's size in both descriptors (AlmaLinux's differ today, because
    its Joliet one leaves out the EFI image; set both to the new total). Pad the
-   end to 2,048 bytes. Use a file only BIOS boot needs
-   (AlmaLinux `/boot/grub2/grub.cfg`, Debian `/isolinux/isolinux.cfg`): the
-   menu then loads it as a second initrd, and BIOS boot loses its menu, which
-   is what we want.
+   end to 2,048 bytes. Use a file that **nothing reads, not even BIOS boot**
+   (step 3 names it): the menu then loads it as a second initrd.
 
 Everything else, boot records included, stays as the distribution made it.
 Pshelly's verdict: **sound and maintainable on 5.1 and 7**. It's 8 small writes
@@ -207,9 +198,9 @@ by byte in PowerShell: patch small arrays, and move ranges with `[Array]::Copy`.
    `*.cfg` and `*.sh` (Notepad can add both, and both break the installers). The
    message names the file in `Builds` and says how to fix it.
 3. **Build the archive from a fixed list** of file names in the script: the
-   `.cfg` for each distribution, and Debian's companion files. A missing one
-   fails; any other file is ignored with a warning, so a stray "Copy of" never
-   reaches an ISO. So a new companion file needs a customizer release.
+   `.cfg` for each distribution. A missing one fails; any other file is ignored
+   with a warning, so a stray "Copy of" never reaches an ISO. (There are no
+   companion files: the test mail relay is opt-in.)
 4. **Copy the source to `<label>.staging\<label>.iso`, hashing as it copies,
    through one handle.** The hash must equal the customizer's own pin. This pin
    is load-bearing: Implement-Prerequisites skips its check when a source has no
@@ -233,11 +224,115 @@ distribution's **GPG signature** on its checksum file, change the table, test
 boot, release. Both current pins were checked against GPG-signed hashes
 (PaulBlart).
 
-- Boot lines:
-  - AlmaLinux: `inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg quiet`,
-    no `rd.live.check` (the patched ISO would fail its media check);
-  - Debian: `priority=critical vga=788 --- quiet`.
-- Keep each ISO's volume label: AlmaLinux finds its own files by it.
+#### What the customizer writes (Linny, 2026-12-09; for Pshelly)
+
+This replaces every earlier note about the archive's contents, the boot lines,
+the menu and the file that's pointed at the archive. ISOs built exactly this way
+were booted in nested UEFI guests (results below).
+
+| | AlmaLinux 10.3 | Debian 13.8.0 |
+|---|---|---|
+| Archive entry, always | `ks.cfg` | `preseed.cfg` |
+| Its source, in `Builds` | `AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg` | `Debian\ozo-linux-lab-debian-13-vm.cfg` |
+| Archive entry, with a key only | `ozo-root-keys.cfg` | `ozo-root-keys.cfg` |
+| File pointed at the archive | `/boot/grub2/i386-pc/config.h` | `/isolinux/win32-loader.ini` |
+| Its name in the ISO 9660 tree | `CONFIG.H;1` | `WIN32_LO.INI;1` (shortened) |
+| Its name in the Joliet tree | `config.h` | `win32-loader.ini` |
+| Its start sector and size today | 321; 5,814 bytes | 178041; 217 bytes |
+| Menu to replace | `/EFI/BOOT/grub.cfg`, 1,600 bytes, 2 hits (7763968, 949796864) | `/boot/grub/grub.cfg`, 6,115 bytes, 1 hit (5920768) |
+
+- **Entry names have no leading slash.** Each is a regular file, mode `100644`,
+  owner 0:0, one link. Order: the `.cfg`, the key file if there is one, then
+  `TRAILER!!!`. No folder entries. The menu's padding (newlines) goes at its
+  end.
+- **The file pointed at the archive is read by nothing,** on UEFI or BIOS:
+  AlmaLinux's is a leftover C header, Debian's a setting for a Windows loader
+  that isn't on this ISO. Don't use `/boot/grub2/grub.cfg` or
+  `/isolinux/isolinux.cfg` any more: BIOS GRUB would run the kickstart as a
+  script. On a BIOS computer, both ISOs now show the distribution's own menu,
+  whose installer knows nothing of the lab and erases nothing by itself.
+
+**AlmaLinux's menu, with no key** (LF line endings, tabs before `linuxefi` and
+`initrdefi`, plain ASCII):
+
+```
+set default=0
+set timeout_style=menu
+set timeout=60
+insmod efi_gop
+insmod efi_uga
+insmod all_video
+set gfxpayload=keep
+search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'
+menuentry 'Erase disk and install OZO Linux Lab AlmaLinux (turn VM off to stop)' {
+	linuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg quiet
+	initrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h
+}
+```
+
+**Debian's menu, with no key:**
+
+```
+set default=0
+set timeout_style=menu
+set timeout=60
+insmod efi_gop
+insmod efi_uga
+insmod all_video
+set gfxpayload=keep
+menuentry 'Erase disk and install OZO Linux Lab Debian (turn VM off to stop)' {
+	linux /install.amd/vmlinuz priority=critical vga=788 --- quiet
+	initrd /install.amd/initrd.gz /isolinux/win32-loader.ini
+}
+```
+
+**With a key,** only the kernel's line changes: ` ozo.rootkey=1` goes just
+before ` quiet` (AlmaLinux), and just before ` ---` (Debian: anything after
+`---` would stay on the installed system's boot line):
+
+```
+	linuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ozo.rootkey=1 quiet
+	linux /install.amd/vmlinuz priority=critical vga=788 ozo.rootkey=1 --- quiet
+```
+
+Write `ozo.rootkey=1` **if and only if** the archive has `ozo-root-keys.cfg`:
+with the flag and no file, the install refuses. No `rd.live.check` (the patched
+ISO would fail its media check). Keep each ISO's volume label: AlmaLinux finds
+its own files by it.
+
+GRUB itself prints the countdown under the box, "The highlighted entry will be
+executed automatically in 60s.", so the title doesn't repeat it. The titles are
+68 and 65 characters; the text box holds at least 73 on an 80-column screen.
+
+#### Guards and key blocks: results (Linny, 2026-12-09)
+
+**Verified**, nested UEFI guests on `ozo-lab-alma10`, ISOs patched as above with
+a throwaway key, and OZO-Lab's two files unchanged except for their addresses
+in the full installs:
+
+| | AlmaLinux | Debian |
+|---|---|---|
+| Hyper-V's SMBIOS strings faked, right disk: installs | yes | yes |
+| QEMU's own strings | refused | refused |
+| A Microsoft vendor, another product | refused | only in the test suite |
+| 10 GiB `sda` | refused | refused |
+| `ozo.rootkey=1` and no key file | refused | refused |
+| Damaged key; a good key and a damaged one | refused | the second: stops at "Failed to run preseeded command", near the end |
+| Full install with a key, then `ssh -t` | works | works |
+| Full install with no key, from the 60-second countdown, nothing pressed | works | works |
+| BIOS | the stock menu; its default entry stops at a failed media check | the stock menu; after its wait, the stock installer's speech version, waiting for Enter |
+
+- Every refusal showed its message and left the disk image untouched.
+- **An arrow key, or any letter tried, stops the countdown** for good. The title
+  still says to turn the VM off, because that's what ends it.
+- **Not verified:** Hyper-V itself, including whether console 9 comes to the
+  front in VMConnect; Secure Boot; that the ISO ejects there.
+- **Debian, a damaged key:** pressing Continue on that message finishes the
+  install with no key and **root's published password not expired**. SSH still
+  refuses passwords, so it's usable only at the console.
+- **Debian, disk order:** a guest with a 40 GiB disk and two 10 GiB ones once
+  came up with a 10 GiB `sda` and was refused, as intended. Turning it off and
+  on again may be all it takes (**Inferred**).
 
 **Tests** (Pshelly; none needs a real ISO, Hyper-V or elevation):
 
@@ -310,75 +405,40 @@ the lab's files; not Hyper-V; Secure Boot not tried.
   staged `.cfg` must contain `/ozo-root-keys.cfg`. `Builds` is operator-edited
   and can be older than the customizer.
 
-**On the ISO:** an optional archive entry, **`/ozo-root-keys.cfg`**, mode
-0644, at the top level, on both distributions. Not `/ozo/authorized_keys`:
-AlmaLinux loses that. Its initrd copies only top-level names ending in `cfg`
-or `ks` (`pre-pivot/50-anaconda-copy-ks.sh`) into the installer's own root
-(**Verified**). Pshelly and PaulBlart suggested a kickstart `sshkey` line
-instead; the file was chosen because it's tested and the same on both.
+**On the ISO:** an optional archive entry, `/ozo-root-keys.cfg`, mode 0644, at
+the top level, on both distributions. Not `/ozo/authorized_keys`: AlmaLinux
+loses that. Its initrd copies only top-level names ending in `cfg` or `ks`
+(`pre-pivot/50-anaconda-copy-ks.sh`) into the installer's own root
+(**Verified**).
 
-**AlmaLinux,** before the existing `%post` (**Verified**; labels and modes come
-out right with SELinux enforcing, no `restorecon` needed):
+**The installers' blocks are built** (2026-12-09), in OZO-Lab's two files, with
+tests. What differs from the first draft:
 
-```
-# Optional SSH public key for root. Runs in the installer, not the new system.
-%post --nochroot --interpreter=/usr/bin/bash --erroronfail --log=/mnt/sysroot/root/ozo-root-key.log
-set -euo pipefail
-key_file=/ozo-root-keys.cfg
-if test -s "$key_file"; then
-    fingerprints=$(ssh-keygen -lf "$key_file")
-    mkdir -p -m 0700 /mnt/sysroot/root/.ssh
-    cat "$key_file" >> /mnt/sysroot/root/.ssh/authorized_keys
-    chmod 0600 /mnt/sysroot/root/.ssh/authorized_keys
-    echo "ozo-root-key: added for root: $fingerprints"
-else
-    echo "ozo-root-key: none; this ISO has no SSH public key"
-fi
-%end
-```
-
-**Debian,** in `late_command` before the `chage` line (**Verified**):
-
-```
-    if test -s /ozo-root-keys.cfg; then \
-        mkdir -p /target/root/.ssh; \
-        chmod 0700 /target/root/.ssh; \
-        cat /ozo-root-keys.cfg >> /target/root/.ssh/authorized_keys; \
-        chmod 0600 /target/root/.ssh/authorized_keys; \
-        { \
-            echo 'ozo-root-key: added for root:'; \
-            chroot /target ssh-keygen -lf /root/.ssh/authorized_keys; \
-        } > /target/root/ozo-root-key.log; \
-    else \
-        echo 'ozo-root-key: none; this ISO has no SSH public key' > /target/root/ozo-root-key.log; \
-    fi; \
-```
-
-- The log name is the same on both (Linny's tests used
-  `ks-post-root-key.log` on AlmaLinux).
-- **To add (the consultant's idea; Linny checks):** with a key, the
-  customizer also puts `ozo.rootkey=1` on the boot line, and each installer
-  fails if that's there and the file isn't. Otherwise a later AlmaLinux
-  without the copy step would install with no key and say only "none".
-- **Untested:** a damaged key file should stop both installs; OZO-Lab's Linux
-  suites against these blocks.
+- **`ozo.rootkey=1` is sound, so it's in:** with it on the boot line and no key
+  file (or an empty one), both installers refuse before anything is written. A
+  key file without it is still added.
+- **A damaged key stops the install.** `ssh-keygen -lf` alone isn't enough: it
+  skips bad lines and exits 0 if any line is good (**Verified**), so both compare
+  the number of fingerprints with the number of lines. So the key file must
+  have **exactly one line per key, no blank lines and no comment lines, and a
+  final newline**. AlmaLinux checks it in `%pre`, before anything is written.
+  Debian's installer has no `ssh-keygen` that early, so it checks in
+  `late_command`, and stops at "Failed to run preseeded command". A key whose
+  bytes were changed but still parses can't be told from a good one.
+- The fingerprints go to `/root/ozo-root-key.log` on the installed VM, on both.
 - **Everything appends to `authorized_keys`;** the pairing script must change
   only its own line.
 
 **Root's expired password: the console isn't needed to change it**
-(**Verified** on both). A key login without a terminal fails ("Password change
-required but no TTY available"); `ssh -t` asks for a new password, never the
-old one, then disconnects. So both installer headers, "from the console", are
-wrong for a keyed ISO. **First compare the host key's fingerprint on the VM's
-console:** the key proves the operator to the VM, not the VM to the operator,
-and an impostor would receive the new password.
+(**Verified** on both; OZO-Lab's two headers now say so). A key login without a
+terminal fails ("Password change required but no TTY available"); `ssh -t` asks
+for a new password, never the old one, then disconnects.
 
 **The mail relay tester's key doesn't use this** (PaulBlart P3). It needs a
 forced command, and here it would become an unrestricted root key. The pairing
 script's `--relay` keeps it.
 
-**Help and README (Commela):** give a full path; compare the fingerprint with
-`ssh-keygen -lf`; whoever holds the private key is root on every VM built from
+**Help and README (Commela):** give a full path; whoever holds the private key is root on every VM built from
 that ISO, so don't hand it out; comments aren't kept; to add, change or
 **revoke** a key, delete the old ISO, rebuild **and reinstall**.
 **Lawra:** a key can identify its owner even without the comment.
@@ -397,44 +457,41 @@ Generate private-key-like test input at run time, so secret scanners stay quiet.
 make no countdown ISO, even for a Hyper-V test.** Both guards run before
 anything is written to disk (**Verified**).
 
+Built 2026-12-09: see "Guards and key blocks: results" in step 3.
+
 - **P1 misses every wrong Hyper-V VM (Medium).** The AD lab VMs' 128 GB disks
-  pass both guards, and the Debian ISO passes on the AlmaLinux VM. **Proposed:
-  check the VM's whole set of disks** ("For the human", 1), which Create-VMs
-  fixes (`ozo-lab-create-vms.ps1:400-401`): AlmaLinux `sda` 70-80 GiB and
-  exactly four 10 GiB disks; Debian `sda` 36-40 GiB and exactly two.
-  `udevadm settle` first. With it, what's left is Low.
+  pass both guards, and the Debian ISO passes on the AlmaLinux VM. PaulBlart
+  proposed checking the VM's whole set of disks; **the human said no**
+  ("For the human", 1), and accepts this.
 - **Delete the `ozo.guard=any-vm` override (Medium).** It would pass on a
-  physical PC. Give the nested test guest Hyper-V's SMBIOS strings and the
-  same disks instead, so the shipped ISO is tested unchanged (Linny tries it).
-  If that fails, require the `hypervisor` CPU flag, and never skip the disk
-  check. This changes both hands-off plans' guard sections and tests.
-- **The countdown stops at any key but Enter** (GRUB's `menu.c:707-711`,
-  source read; Linny confirms in VMConnect). The text may say "press an arrow
-  key to stop". `timeout_style=menu`. The title names the VM, says it erases
-  the disk, and fits 80 columns.
+  physical PC. Give the nested test guest Hyper-V's SMBIOS strings and
+  disks of the right size instead, so the shipped ISO is tested unchanged
+  (**it works**, so there's no fallback).
+- **The countdown stops at any key but Enter:** see the results in step 3.
 - **A refused install** must not restart by itself, and says nothing was
   written and to turn the VM off.
-- **BIOS:** AlmaLinux's BIOS GRUB would run the archive as a script. Point at
-  a file nothing runs, or start it with a harmless line. Test on a
-  Generation 1 VM with no disk.
+- **BIOS:** AlmaLinux's BIOS GRUB would run the archive as a script (it has a
+  `reboot` line), so the archive isn't put there any more.
 - GRUB's editor (`e`, `c`) is accepted: console access already owns the VM.
 
-### For the human to decide
+### For the human to decide: answered 2026-12-09
 
-The team recommends **yes** to each.
+These answers win wherever steps 3a and 3b say otherwise.
 
-1. **The disk check in 3b.** A lab VM whose disks were resized or added to is
-   refused.
-2. **A key, and that Linux ISO already exists:** fail, exit 1, and say which
-   file to delete. (Skipping would look as if the key had been added.)
-3. **A bad key, or a key with `-AD` only:** stop everything, the Windows ISOs
-   too, exit 1.
-4. **Show "root key SHA256:..." or "no SSH key"** on the boot menu, and on the
-   VM's login screen.
-5. **Still expire root's password when there's a key,** and the human, not an
-   agent, changes it once with `ssh -t`.
-6. **Leave hardware security keys (FIDO, `sk-*`) out of 1.0.0.** Pshelly
-   recommends it; PaulBlart would accept them.
+1. **The disk check in 3b: no.** The VM's whole set of disks isn't checked.
+   P1 (Hyper-V's SMBIOS strings) and the existing size guards stay. Accepted:
+   the guards can't tell one Hyper-V VM from another, so an AD lab VM, or the
+   other Linux VM, booted from the wrong ISO and left for 60 seconds is erased.
+2. **A key, and that Linux ISO already exists: fail.** Exit 1, and say which
+   file to delete. (Without a key, an existing ISO is still skipped with exit
+   0, as today.)
+3. **A bad key file stops the run,** the Windows ISOs too, exit 1. **With
+   `-AD` only, a key is ignored:** not read, checked or refused.
+4. **Showing the key** on the boot menu and login screen: **no.**
+5. **Root's password still expires when there's a key,** and the human changes
+   it once with `ssh -t`. **Comparing the host key's fingerprint on the console
+   first isn't needed:** leave it out of the headers, help and README.
+6. **Hardware security keys (FIDO, `sk-*`) stay out of 1.0.0: yes.**
 
 ### 4. The other repositories
 
@@ -496,15 +553,13 @@ copy of the same file.
      nested KVM guest that came back to the menu isn't Hyper-V. The first
      Hyper-V install confirms that the *customized* ISOs eject too.
    - **The menu text says** which VM it's for, that it erases the disk, how
-     long is left, and how to stop it: turn the VM off. GRUB also stops
-     counting at most other keys (**Inferred**; Linny tests it, then the text
-     may say so).
+     long is left, and how to stop it: turn the VM off. (The text is in step 3.)
    - **No other menu entry.** A preseed in Debian's initrd loads on every
      entry, so a "manual install" entry wouldn't be safe
      (`claude/knowledge/linux-pitfalls.md`, "Installers").
    - An unattended wrong machine still installs after a minute, so **the
-     Hyper-V check (P1) must be built before the first countdown ISO**. It
-     can't tell one Hyper-V VM from another. PaulBlart reviews this.
+     Hyper-V check (P1) had to be built before the first countdown ISO**; it
+     is. It can't tell one Hyper-V VM from another. PaulBlart reviews this.
    The Windows ISOs keep "Press any key" (D10).
 2. **Pin the ISO versions, no bypass.** Version upgrades are coordinated for
    the Linux lab, as they are for Windows in the AD lab.
@@ -527,6 +582,9 @@ copy of the same file.
     `Builds\Windows Server`.** Built 2026-12-09 in OZO-Lab,
     Implement-Prerequisites and Customize-ISOs (which still accepts the old
     names).
+12. **Windows ISO names:** `OZO-AD-Lab-Windows-Server.iso` and
+    `OZO-AD-Lab-Windows-Client.iso` in Downloads, replacing
+    `OZO-AD-Lab-Server.iso` and `OZO-AD-Lab-Client.iso`.
 
 ## Who does what
 

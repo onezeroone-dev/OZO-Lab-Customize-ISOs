@@ -1,19 +1,19 @@
 # Status: resume here
 
-Last handoff: 2026-12-09
+Last handoff: 2026-12-10
 
-**This repo replaces OZO-AD-Lab-Customize-ISOs (D12).** It will build the
-Windows ISOs as before, plus AlmaLinux and Debian ISOs with the OZO Linux
-Lab's kickstart and preseed baked in (from OZO-Lab's `Builds/AlmaLinux` and
-`Builds/Debian`). It releases as `ozo-lab-customize-isos` **1.0.0**. Today the
-code is still the Windows-only script under its old name,
-`ozo-ad-lab-customize-isos.ps1`, with everything in D8-D11 built. Part of the
-OZO Lab rework: `~/Git/Orchestrator/claude/global-projects/ozo-lab/`
-(OVERVIEW.md, STATUS.md).
+**This repo replaces OZO-AD-Lab-Customize-ISOs (D12).** The script is now
+`ozo-lab-customize-isos.ps1` **1.0.0**. It builds the two Windows ISOs and,
+new, the AlmaLinux and Debian ones from OZO-Lab's `Builds/AlmaLinux` and
+`Builds/Debian`, with an optional SSH public key for root. Pshelly built the
+[linux-isos plan](plans/ozo-lab-customize-isos-linux-isos-plan-1.md)'s steps
+1-3a, and Linny the guards and key blocks in OZO-Lab. The Windows ISOs are now
+`OZO-AD-Lab-Windows-Client.iso` and `OZO-AD-Lab-Windows-Server.iso`. Part of
+the OZO Lab rework: `~/Git/Orchestrator/claude/global-projects/ozo-lab/`.
 
-**Tests:** 101/101 on 7 and 5.1 (2026-12-09, after the Builds rename; run by
-the consultant, Contesta hasn't audited the 3 new ones). Commands in
-[KNOWLEDGE.md](KNOWLEDGE.md). Nothing for Linux yet.
+**Tests:** 269/269 on 7 and 5.1, PSSA 0 (2026-12-09, Pshelly; 14 mutants, 13
+killed, and the survivor is defence in depth). **Contesta hasn't audited them.**
+Commands in [KNOWLEDGE.md](KNOWLEDGE.md).
 
 ## Blocker
 
@@ -21,51 +21,52 @@ None.
 
 ## Next steps
 
-Main plan: [plans/ozo-lab-customize-isos-linux-isos-plan-1.md](plans/ozo-lab-customize-isos-linux-isos-plan-1.md)
-(read "Decisions", then 3a and 3b), with an AlmaLinux and a Debian hands-off
-plan beside it for what each installed VM sets up.
+Small jobs, one at a time, each to a fresh copy (the global `CLAUDE.md`).
 
-1. **The human answers the plan's "For the human to decide"** (six questions,
-   after step 3b; the team recommends yes to each), and says to start building.
-   Nothing Linux is built until then.
-2. **Linny builds the guards (P1 and step 3b)** and step 3a's key blocks in
-   OZO-Lab's two `Builds` files, with tests, before any countdown ISO is made.
-   First bring both hands-off plans into line with 3b (no `any-vm` override)
-   and 3a (`ssh -t`).
-3. **Pshelly does the plan's step 1 (rename the script),** then steps 2-3a,
-   then the other repos (step 4).
-   **Fix too (confirmed by reading, not run):** a failed `oscdimg` run leaves
-   a partial ISO in `ISO\` (`:358`, `:794`), and a failed move to Downloads
-   leaves a complete one (`:813-822`); the next run skips either with exit 0.
-   Build to `Mount\<label>.partial.iso`, and rename into `ISO\` only after
-   success. The log also writes failures at Information level (`:173`). (Line
-   numbers are from before the Builds rename: the constructor's shifted a
-   little.)
-4. **Linny updates the Debian hands-off plan** for the opt-in relay, and
-   builds both hands-off plans. PaulBlart confirms `extendedKeyUsage` on the
-   relay's CA.
-5. **First install on Hyper-V** (the human), then Linny's checks: both ISOs
-   eject, boot order, Secure Boot, which key stops the countdown.
-6. **Before release:** Contesta (including the 3 rename tests), Commela, and
-   Lawra (handing customized Linux ISOs to others).
+1. **Pshelly:**
+   - Keep a finished ISO that can't be saved to *Downloads* (the human,
+     2026-12-10): it stays in `<lab>\ISO\`, the message says where it is and
+     why, exit 1, and the next run retries the unblock, permissions and move
+     instead of rebuilding or skipping. Today it's deleted. With a key, an
+     existing Linux ISO still fails the run.
+   - `-AD` with a key says in the log that the key was ignored (the human).
+   - `[Main]::new()` at script level has no `Try`, so an exception out of
+     `Main` can exit 0 under `-File` (`powershell-pitfalls.md`).
+   - A relative `-LabPath` resolves against the process folder, not
+     PowerShell's location.
+   - If the human confirms the pins: OZOLogger 1.2.1 (global `PINS.md`).
+2. **PaulBlart:** `OzoPublicKey`, `[Main]::ResolveKeyPath` and `ReadKeyFile`,
+   `OzoLinuxISO.CreateISO`, `OzoISOPatch`; a local symlink to a UNC key file
+   is followed; and `extendedKeyUsage` on the relay's CA.
+3. **Contesta** audits the new tests.
+4. **First install on Hyper-V. Ask the human before any ISO is booted.** Then
+   Linny's checks: both ISOs eject, boot order, Secure Boot, the refusal
+   message on console 9 in VMConnect, 80-column menu.
+5. **Linny** updates the Debian hands-off plan for the opt-in relay, and
+   builds both hands-off plans.
+6. **Commela's full pass,** including comments in the five classes, older
+   README passages that assume only Windows ISOs, and stale KNOWLEDGE entries.
+   No console fingerprint-check advice.
+7. **Lawra, before release:** handing customized Linux ISOs to others; the
+   README's Trademarks section names neither AlmaLinux, Debian nor Linux.
 
 Smaller, older:
 
-- **The human:** `icacls "$HOME\Downloads\OZO-AD-Lab-Server.iso"` shows the
-  operator, Administrators and SYSTEM, none `(I)`.
-- **Pshelly, low:** a fixed well-known SID at
-  `Tests\Unit\CustomizeISOs.Tests.ps1:955`; `$PesterBoundParameters` at
-  `:964`; a test that a hidden child reparse point is refused (PaulBlart).
-- **Elevated Live set** (`Invoke-Pester -Path .\Tests\Live -Output Detailed`),
-  including whether `mountvol /D` on a junction removes only the junction.
-- **At release:** CHANGELOG dates, *Downloads* italic throughout it, then
-  `merge-release`.
+- **The human:** `icacls "$HOME\Downloads\OZO-AD-Lab-Windows-Server.iso"`
+  shows the operator, Administrators and SYSTEM, none `(I)`.
+- **Pshelly, low:** a fixed well-known SID, `$PesterBoundParameters`, and a
+  test that a hidden child reparse point is refused
+  (`Tests\Unit\CustomizeISOs.Tests.ps1`).
+- **Elevated Live set** (`Invoke-Pester -Path .\Tests\Live -Output Detailed`).
+- **At release:** CHANGELOG dates, *Downloads* italic, `merge-release`.
 
 ## Done but unverified
 
-- The Live set has never run elevated.
-- The Linux ISO patching has run only as throwaway prototypes, never on
-  Hyper-V.
+- Both real ISOs were patched without a key, byte-identical on 5.1 and 7, and
+  not booted. A real ISO patched with a key: never tried (tiny test ISOs only).
+- A real elevated run of the script; the Live set.
+- A key of the right shape with wrong bytes passes the customizer; the
+  installers' `ssh-keygen` may refuse it.
 
 ## Open questions
 

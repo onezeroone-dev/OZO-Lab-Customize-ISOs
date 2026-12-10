@@ -1,8 +1,9 @@
 # ozo-lab-customize-isos: AlmaLinux hands-off, plan 1
 
-**Status: Draft, not approved** (Linny, 2026-12-09; revised the same day, when
-the lab files moved to OZO-Lab, and after PaulBlart's review: P1, P2 and P7
-here, P3 and P6 in the Debian plan). Nothing here is implemented. It changes
+**Status: Draft, not approved, except item 6 (the guard), which is built**
+(Linny, 2026-12-09; revised the same day, when the lab files moved to OZO-Lab,
+after PaulBlart's review (P1, P2 and P7 here, P3 and P6 in the Debian plan),
+and after the human's answers in the linux-isos plan). It changes
 `Builds/AlmaLinux/ozo-linux-lab-almalinux-10-vm.cfg` in OZO-Lab. The ISO it's
 built into is `ozo-lab-customize-isos-linux-isos-plan-1.md`; the Debian half
 is `ozo-lab-customize-isos-debian-hands-off-plan-1.md`.
@@ -25,10 +26,12 @@ are not. The VM is disposable: a broken one is reinstalled.
 | 3 | Inter-VM key: make this VM's pair | Fully | See 4 |
 | 4 | Inter-VM key: trust the other VM | **Not at all** | One workstation command |
 | 5 | CirrOS image and nested-KVM test | Fully | Nothing |
-| 6 | The disk guard: Hyper-V VMs only, and its message | Fully | Nothing |
-| 7 | The SSH host key's fingerprint on the console | Fully | The human compares it, in 4 |
-| - | Root's password change | **Not at all**, by design | The human, at the console |
-| - | Adding the agents' key over password SSH, and closing it | **Not at all**, by decision | The human adds it; the command in 4 closes it |
+| 6 | The guard: Hyper-V VMs only, and its message | **Done** | Nothing |
+| 7 | The agents' SSH key | Fully, if the ISO was built with it (linux-isos plan, 3a: **done**) | Give the customizer the key file |
+| - | Root's password change | **Not at all**, by design | The human, once: `ssh -t` if the ISO has a key, otherwise at the console |
+
+Without a key on the ISO, adding one over password SSH and closing that again
+is still the human's job; the command in 4 closes it.
 
 ## Required
 
@@ -77,15 +80,12 @@ this order, and nothing is sent to a VM before its host key is trusted (P2):
      `~/.ssh/ozo-lab/known_hosts` (`StrictHostKeyChecking=yes`). A changed key
      on a VM that wasn't rebuilt stops the script.
    - **With `--reinstalled <host>`:** read the new ED25519 key with
-     `ssh-keyscan`, and ask for the first 12 characters after `SHA256:` on
-     that VM's console (item 7). It doesn't show the key it received, so
-     nobody can just answer yes. 12 characters are 72 bits, too many to forge.
-   - **A match** replaces that host's lines in `known_hosts`, and every later
-     connection is checked against them. **No match:** stop, change nothing,
-     exit 1, and say that password SSH may still be open on that VM: turn it
-     off at the console, or turn the VM off.
-   - So **a person runs `--reinstalled`**. It refuses to run without a
-     terminal.
+     `ssh-keyscan`, replace that host's lines in `known_hosts` with it, and
+     print its fingerprint. Every later connection is checked against it. It
+     refuses to run without a terminal. The key **isn't compared with the VM's
+     console first**. That's the human's answer to PaulBlart's P2 (2026-12-09):
+     it's a private, disposable lab. The documentation may carry a short
+     caution.
 2. **Close password SSH on each VM, before any pairing** (P7). Rewrite the
    installer's drop-in (keys only), run `sshd -t`, and restart. Then confirm
    both: `sshd -T` says `permitrootlogin` `prohibit-password` or
@@ -108,9 +108,6 @@ this order, and nothing is sent to a VM before its host key is trusted (P2):
 
 `ozo-lab-sync.sh` can call it without `--reinstalled` when it's needed.
 
-The human's own first password login, to add the agents' key, has the same
-risk. Compare the fingerprint `ssh` shows with the console before saying yes.
-
 ### 5. CirrOS and the nested-KVM test
 
 ```
@@ -126,60 +123,26 @@ Then write `/usr/local/bin/ozo-lab-nested-kvm-test` (the script in
 `ozo-linux-lab.md`) with a quoted here-document, mode 0755. It stays inline:
 files in the ISO's initrd are gone by the time `%post` runs.
 
-### 6. The disk guard: Hyper-V VMs only, and a message
+### 6. The guard: Hyper-V VMs only, and a message (done)
 
-**Hyper-V VMs only (P1).** The guard tests only the disk's size, so an ISO
-booted on an ordinary PC would pass it and erase the PC. Before the size test:
+Built 2026-12-09 in OZO-Lab. `%pre` refuses the install, before anything is
+written, unless the SMBIOS strings are exactly `Microsoft Corporation` and
+`Virtual Machine` and `sda` is at least 70 GiB. There's **no override**: nested
+test guests get Hyper-V's strings from QEMU (`-smbios type=1,...`), so the
+shipped file is tested unchanged. It also refuses an ISO whose SSH key file is
+damaged, or missing when the boot line has `ozo.rootkey=1`.
 
-```
-vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) || vendor=
-product=$(cat /sys/class/dmi/id/product_name 2>/dev/null) || product=
-if test "$vendor" = "Microsoft Corporation" && test "$product" = "Virtual Machine"; then
-    hyperv=yes
-elif echo " $(cat /proc/cmdline) " | grep -qF ' ozo.guard=any-vm '; then
-    hyperv=override
-else
-    hyperv=no
-fi
-```
+A refused install shows a plain message on console 9, brings that console to
+the front, and waits for good, so it neither restarts nor shows Anaconda's
+traceback. The results are in OZO-Lab's `KNOWLEDGE-ALMALINUX.md`.
 
-`no` stops, as a small disk does. Those are the lab VMs' values (**Verified**
-on `ozo-lab-alma10`). A Microsoft Surface has the same vendor but another
-product, so it's refused.
+It can't tell the lab VM from any other Hyper-V VM; the human accepts that.
 
-- **Override for nested KVM tests:** `ozo.guard=any-vm`, typed on the boot
-  line or given with `virt-install --extra-args`. It skips only this test,
-  never the disk size. The ISO's menu never holds it.
-- **What it can't do:** tell the lab VM from any other Hyper-V VM. The menu
-  entry, the Enter key and the disk size still matter.
+### 7. Root's SSH key from the ISO (done)
 
-**A message.** On 2026-12-09 the guard stopped a nested install before anything
-was written, but the operator saw only a Python traceback ending in
-`pyanaconda.errors.ScriptError`. The guard's message appeared nowhere on the
-screen. Print it to the console as well, and wait, so it can be read:
-
-```
-    echo "ozo-disk-guard: ..." > /dev/console
-    sleep 60
-```
-
-**To check:** which device shows on Hyper-V's console behind Anaconda's tmux
-screen (`/dev/console` or `/dev/tty1`).
-
-### 7. The SSH host key's fingerprint on the console (P2)
-
-The pairing script needs it. A oneshot unit, `ozo-lab-console.service`, runs
-at each boot after `sshd-keygen.target` and before `getty.target`:
-
-```
-echo "SSH host key: $(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f2)" > /etc/issue.d/ozo-lab.issue
-```
-
-The login screen then shows it. **Verified** on both systems' nested guests
-(2026-12-09): `/etc/issue.d` shows on AlmaLinux 10.3, and `/run/issue.d` on
-Debian 13. **`/run/issue.d` doesn't show on AlmaLinux** (`/etc/issue` is a
-file there), so use `/etc/issue.d` on both. **To check:** the unit itself,
-and `/etc/issue.d` on Debian.
+See the linux-isos plan, 3a. Showing the VM's host key fingerprint on the login
+screen, which this item used to be, is dropped: the human doesn't want a
+console check first ("For the human", 4 and 5).
 
 ### 8. Tests (OZO-Lab `Tests/Linux/AlmaLinux`)
 
@@ -188,16 +151,9 @@ and `/etc/issue.d` on Debian.
   download. The old checker passes both.
 - Pin the two `/etc/hosts` lines; a wrong address fails.
 - ShellCheck the here-documents that become scripts; a broken one fails.
-- **The guard (P1),** run in the checker's sandbox against a fake `/sys` and a
-  fake `/proc/cmdline`, each with a big enough disk. It must **pass** Hyper-V,
-  and **refuse**: `QEMU`; `Microsoft Corporation` with a Surface's product;
-  `Virtual Machine` from another vendor; and both files missing. The override
-  passes `QEMU`, but not with a 10 GiB disk; `ozo.guard=any-vmx` passes
-  nothing. Self-test: a copy with the Hyper-V test removed, and one with its
-  result ignored, both fail. The sandbox must learn `/sys/class/dmi`,
-  `/proc/cmdline`, `sleep` and writing to the console.
-- **The pairing script** (Bats, with a stub `ssh`): a wrong fingerprint sends
-  nothing and changes no file; password SSH is closed before any
+- **The guard (P1) and the key:** done (the `g14`-`g31` and `key` cases).
+- **The pairing script** (Bats, with a stub `ssh`): a host key that changed
+  without `--reinstalled` sends nothing and changes no file; password SSH is closed before any
   `authorized_keys` is written, and stays closed when pairing then fails; every
   line written has `restrict` and `from=`; `--reinstalled` with no terminal
   refuses.
@@ -212,11 +168,12 @@ None.
 
 ## Parity with Debian
 
-Same: hosts lines, inter-VM key, the Hyper-V test in the guard, the
-fingerprint on the console, one pairing script. Deliberately different:
+Same: hosts lines, inter-VM key, the guard and its message, root's key from the
+ISO, one pairing script. Deliberately different:
 `lorax`, CirrOS and nested KVM are AlmaLinux only; the relay and the swap fix
-(done) are Debian only. Debian's guard already shows its reason on the log
-console.
+(done) are Debian only. Debian's guard can check only that the key file is there:
+its installer has no `ssh-keygen` yet, so a damaged key stops the install later,
+in `late_command`.
 
 ## Verify
 
@@ -225,15 +182,11 @@ console.
    - `rpm -q lorax`; `getent hosts ozo-lab-debian13`;
    - `/root/.ssh/id_ed25519` is 0600 and `ssh_home_t`;
    - `ozo-lab-nested-kvm-test` gets a lease and answers ping;
-   - the same install **without** `ozo.guard=any-vm` stops before the disk is
-     touched;
-   - the console's fingerprint equals `ssh-keygen -lf` on the VM;
-   - `ozo-lab-pair.sh --reinstalled` refuses a wrong fingerprint; with the
-     right one, `sshd -T` shows key-only, and
+   - `ozo-lab-pair.sh --reinstalled`, then `sshd -T` shows key-only, and
      `ssh root@ozo-lab-debian13 true` works from this VM with no prompt, but
      `ssh -tt` gets no terminal.
 
 ## Who does what
 
-Linny: kickstart, checker, pairing script. PaulBlart: items 3, 4, 6 and 7
+Linny: kickstart, checker, pairing script. PaulBlart: items 3 and 4
 first. Contesta: audit and official run. Commela: item 9. The human: the reinstall.

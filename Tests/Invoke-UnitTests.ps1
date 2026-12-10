@@ -1,6 +1,6 @@
 <#
     .SYNOPSIS
-    Runs the OZO-AD-Lab-Customize-ISOs unit tests.
+    Runs the OZO-Lab-Customize-ISOs unit tests.
     .DESCRIPTION
     Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock the disk-image, DISM, file-move, oscdimg and mountvol commands and OZOLogger, so they need no elevation and never mount or build an ISO; they must not be run in an elevated session. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
 

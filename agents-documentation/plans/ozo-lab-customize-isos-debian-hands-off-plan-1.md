@@ -1,13 +1,10 @@
 # ozo-lab-customize-isos: Debian hands-off, plan 1
 
-> **Decided (the human, 2026-12-09): the test SMTP relay is opt-in.** It runs
-> only on request, so it isn't built by every install. See the linux-isos
-> plan, "Decisions", 9. Linny updates the relay items below to match.
-
-**Status: Draft, not approved**, except the swap fix, which is done (Linny,
-2026-12-09; revised the same day, when the lab files moved to OZO-Lab, and
-after PaulBlart's review). It
-changes `Builds/Debian/ozo-linux-lab-debian-13-vm.cfg` in OZO-Lab. The ISO
+**Status: Draft, not approved**, except the swap fix and the guard (item 6),
+which are done (Linny, 2026-12-09; revised the same day, when the lab files
+moved to OZO-Lab, after PaulBlart's review, and after the human's answers: the
+test relay is opt-in, and those in the linux-isos plan). It changes
+`Builds/Debian/ozo-linux-lab-debian-13-vm.cfg` in OZO-Lab. The ISO
 it's built into is `ozo-lab-customize-isos-linux-isos-plan-1.md`; the AlmaLinux
 half, with the rules and the pairing script, is
 `ozo-lab-customize-isos-almalinux-hands-off-plan-1.md`.
@@ -20,10 +17,10 @@ half, with the rules and the pairing script, is
 | 2 | `xorriso` | Fully | Nothing |
 | 3 | `/etc/hosts` line for `ozo-lab-alma10` | Fully | Nothing |
 | 4 | Inter-VM key: make this VM's pair | Fully | The pairing script |
-| 5 | Test SMTP relay, if it's wanted (decision 2) | Mostly, at first boot | The pairing script adds the tester's key; import its new CA on the AD client, only before a live relay test |
-| 6 | Disk guard: Hyper-V VMs only | Fully | Nothing |
-| 7 | SSH host key's fingerprint on the console | Fully | The human compares it |
-| - | Trusting the other VM; root's password; the agents' key | **Not at all** | As in the AlmaLinux plan |
+| 5 | Test SMTP relay | **Not at all**: opt-in (the human) | `ozo-lab-pair.sh --relay` when a test needs it; import its new CA on the AD client before a live relay test |
+| 6 | The guard: Hyper-V VMs only, and its message | **Done** | Nothing |
+| 7 | The agents' SSH key | Fully, if the ISO was built with it (**done**) | Give the customizer the key file |
+| - | Trusting the other VM; root's password | **Not at all** | As in the AlmaLinux plan |
 
 ## 1. Swap: done
 
@@ -57,28 +54,20 @@ Add it to `pkgsel/include`.
     in-target ssh-keygen -q -t ed25519 -N '' -C 'root@ozo-lab-debian13 inter-VM' -f /root/.ssh/id_ed25519; \
 ```
 
-### 5. The test SMTP relay, built at first boot
+### 5. The test SMTP relay, only when it's asked for
 
-`late_command` can't build it: it restarts services and runs `firewall-cmd`,
-and the preseed parser forbids `[`, `*`, `?` and here-documents. So:
+The human decided on 2026-12-09 that no install builds it. So there's no
+first-boot unit, and the ISO carries no relay files.
+`ozo-lab-pair.sh --relay` copies the setup script, now in `ozo-linux-lab.md`,
+from the Orchestrator repository (proposed `claude/labs/ozo-relay-setup.sh`),
+with the fixes below, and runs it. `/root/ozo-relay-verify.sh` was lost in the
+reinstall and its source isn't in the notes: rewrite it or drop it.
 
-- **`Builds/Debian/ozo-relay-setup.sh`:** the script now in
-  `ozo-linux-lab.md`, which then links to it, with the fixes below. `/root/ozo-relay-verify.sh` was
-  lost in the reinstall and its source isn't in the notes: rewrite it or drop
-  it.
-- **`Builds/Debian/ozo-lab-firstboot.service`:** a oneshot unit, after
-  `network-online.target`, `time-sync.target` and `firewalld.service`, with
-  `ConditionPathExists=!/var/lib/ozo-lab/firstboot-done`. If it fails, it shows
-  in `systemctl --failed` and runs again at the next boot. Its `apt-get` waits
-  for the daily update's lock (`-o DPkg::Lock::Timeout=600`).
-- **No tester key in OZO-Lab (P3).** A public key there would give our key
-  root's `authorized_keys` in every stranger's lab. The pairing script copies
-  `ozo-relay-tester_ed25519.pub` from the workstation to `/root/ozo-relay/` and
-  runs the setup script again, which adds its line. That line still allows one
-  command, a filtered log reader, from the lab's network only.
-- The customizer puts both files in the ISO's initrd, under `/ozo/`, and
-  `late_command` copies them to `/target` and enables the unit. Nothing is
-  downloaded.
+**No tester key in OZO-Lab (P3),** and not through the ISO's key either, which
+would make it an unrestricted root key. `--relay` copies
+`ozo-relay-tester_ed25519.pub` from the workstation to `/root/ozo-relay/` before
+it runs the script. Its `authorized_keys` line allows one command, a filtered
+log reader, from the lab's network only. The script changes only its own line.
 
 | Thing | Made | Who needs it, and how |
 |---|---|---|
@@ -86,12 +75,13 @@ and the preseed parser forbids `[`, `*`, `?` and here-documents. So:
 | Lab CA key | On the VM, in memory only, destroyed after signing | Nobody |
 | Lab CA certificate | On the VM | The AD client, imported into `LocalMachine\Root` after each reinstall; the pairing script fetches and checks it |
 | Tester private key | On the workstation, as now | Nobody else |
-| Relay's SSH host key | On the VM | The AD client's `known_hosts`; the pairing script refreshes the copy, from the key the human checked |
+| Relay's SSH host key | On the VM | The AD client's `known_hosts`; the pairing script refreshes the copy, from the `known_hosts` it uses |
 
 **Fixes to the script (P6):**
 
-- It fails as it stands: `sed -i` on `/root/.ssh/authorized_keys`, which
-  doesn't exist yet, under `set -e`. Before it:
+- It fails as it stands on an install with no key: `sed -i` on
+  `/root/.ssh/authorized_keys`, which doesn't exist yet, under `set -e`. Before
+  it:
 
   ```
   install -d -m 0700 /root/.ssh
@@ -125,7 +115,9 @@ and the preseed parser forbids `[`, `*`, `?` and here-documents. So:
   Windows trusted root store. (Linny's addition; PaulBlart to confirm.)
 
 **Fetching the CA (P2).** The pairing script fetches it only over a connection
-whose host key the human checked, and **refuses it** unless all of these hold:
+whose host key is in `~/.ssh/ozo-lab/known_hosts` (which isn't compared with
+the console: the human's answer to P2, in the AlmaLinux plan's item 4), and
+**refuses it** unless all of these hold:
 
 - one certificate, self-signed, subject `O=OZO Linux Lab`, valid for no more
   than 180 days;
@@ -144,26 +136,23 @@ any other certificate. It then **removes every earlier lab CA** from
 `LocalMachine\Root` (subject starting `OZO test relay lab CA`, in
 `O=OZO Linux Lab`, with another thumbprint), and only then imports the new one.
 
-### 6. The disk guard, and the fingerprint on the console
+### 6. The guard (done)
 
-The same as the AlmaLinux plan's items 6 (P1) and 7 (P2).
+The same as the AlmaLinux plan's item 6, in `partman/early_command`, with 36 GiB
+and no override. Two differences:
 
-- In `partman/early_command`, with the same override, `ozo.guard=any-vm`.
-  Every line needs `; \` and none may hold `*`, `?` or `[`: the AlmaLinux plan's
-  test is written to that rule. **To check:** that the installer's kernel
-  fills in `/sys/class/dmi/id`.
-- `late_command` writes the unit with `echo`. Debian makes its host keys while
-  it installs `openssh-server`, so the unit only has to come before the login
-  screen.
+- it runs later, once the network and mirror are set up, so a refusal shows
+  after two or three minutes;
+- it checks that the SSH key file is there, but not that it's undamaged:
+  `late_command` does that.
 
 ### 7. Tests (OZO-Lab `Tests/Linux/Debian`)
 
-ShellCheck on `Builds/Debian/*.sh`; a rule that every `/ozo/` file
-`late_command` copies exists in `Builds/Debian`, with a case; a rule that no
-`*.pub` file and no `ssh-ed25519 AAAA` text is in `Builds`, with a case; a
-pinned `/etc/hosts` line; and the guard's cases from the AlmaLinux plan (P1).
+A pinned `/etc/hosts` line. The guard's and the key's cases, and the rule that
+no public key is in the preseed, are done.
 
-For the relay script (Bats, with stub commands):
+For the relay script (Bats, with stub commands, in the Orchestrator
+repository):
 
 - it runs with no `/root/.ssh` at all;
 - a stub `openssl` that fails at each call in turn leaves no `ca.key` anywhere
@@ -186,14 +175,8 @@ uses HTTP there, and the human chose to keep it.
    now. Its key is destroyed, so the root the AD client trusts can sign nothing
    else. The cost is one import before the next live test. Keeping it would
    mean a CA key on the workstation.
-2. **Should every public lab build run the SMTP relay, or only when it's
-   asked for?** Recommended (PaulBlart and Linny): **only when asked for.** It
-   serves one software project's live tests; everyone else would get three open
-   mail ports, a root service and a password they don't know about. The
-   simplest way to ask is `ozo-lab-pair.sh --relay`, which copies the setup
-   script from the Orchestrator repository and runs it. Then the first-boot
-   unit and the `/ozo/` files go away, and so does the customizer's work for
-   them. The cost: one option to remember after a reinstall.
+2. **Should every public lab build run the SMTP relay?** Answered 2026-12-09:
+   **no, only when asked for** (item 5).
 
 ## Evidence
 
@@ -215,17 +198,14 @@ added, a test key, the preseed in the initrd and **no boot parameters**:
 2. A nested install, then at the next reinstall:
    - `lvs --units m debian`: swap 3812 MiB; `vgs`: about 6048 MiB free;
    - `getent hosts ozo-lab-alma10`; `/root/.ssh/id_ed25519` is 0600;
-   - an install without `ozo.guard=any-vm` stops at the partitioner;
-   - the console shows the host key's fingerprint;
-   - if the relay is wanted: `ozo-lab-firstboot` succeeded; ports 2525, 2526
-     and 587 listen, open to 172.16.1.0/24 only; no `ca.key` is left on the
-     VM; and after the import, the AD client trusts one lab CA, the new one;
+   - if the relay is wanted: ports 2525, 2526 and 587 listen, open to
+     172.16.1.0/24 only; no `ca.key` is left on the VM; and after the import,
+     the AD client trusts one lab CA, the new one;
    - the pairing script, then `ssh root@ozo-lab-alma10 true` from this VM with
      no prompt.
 
 ## Who does what
 
-Linny: preseed, relay files, checker. PaulBlart: items 4 to 6 first. Contesta:
+Linny: preseed, relay script, checker. PaulBlart: items 4 and 5 first. Contesta:
 audit and official run. Pshelly: the CA import step in OZO-PowerShell-Module's
-live tests. Commela: item 8. The human: the decisions, the reinstall and the
-fingerprint.
+live tests. Commela: item 8. The human: decision 1 and the reinstall.

@@ -1,7 +1,7 @@
 # Security policy
 
 ## Supported versions
-Only the latest release of `ozo-ad-lab-customize-isos` gets security fixes.
+Only the latest release of `ozo-lab-customize-isos` gets security fixes.
 
 ## Reporting a vulnerability
 Please report security problems privately, not in a public issue:
@@ -14,7 +14,7 @@ Say which version you used, what you found and how to reproduce it. This is a on
 ## Risks accepted by design
 The ISOs this script builds are for a disposable test lab. Some of what they do would be unsafe anywhere else, and it's deliberate. Reports about these alone aren't treated as vulnerabilities:
 
-- **The custom ISOs erase the first disk without asking.** Boot them only in the lab VMs, never on a physical computer.
+- **The custom ISOs erase the first disk without asking,** the Linux ones after a 60-second countdown. Boot them only in the lab VMs, never on a physical computer.
 - **The lab's passwords are published on purpose,** and the ISOs carry them. Use the lab only on an isolated, disposable network: never connect its switch to your LAN or expose it with port forwarding, and never reuse these passwords or the lab VMs for anything real.
 - **Lab VMs can reach your local network through NAT,** with the host's IP address, so treat them as untrusted, and don't rely on the host's address to protect anything on your LAN.
 - **Windows Firewall is off and Remote Desktop is on** in the VMs the ISOs install.

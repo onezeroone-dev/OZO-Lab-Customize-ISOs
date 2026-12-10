@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (Linux ISOs built)
+
+- Agents: the consultant, Linny, Pshelly.
+- The human answered the plan's six questions. Pshelly renamed the script and built plan steps 1-3a (269/269 on 7 and 5.1); Linny rewrote "What the customizer writes".
+- The Windows ISOs renamed `OZO-AD-Lab-Windows-Client.iso` and `-Server.iso`. Nothing booted on Hyper-V.
+
 ## 2026-12-09, evening (step 3a and countdown reviewed; Builds renamed)
 
 - Agents: the consultant, Pshelly, Linny, PaulBlart.
