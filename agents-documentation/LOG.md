@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (kept ISOs, small fixes, security review)
+
+- Agents: the consultant, Pshelly (two copies), PaulBlart.
+- Pshelly built D15 and four small fixes; 300/300 on 7 and 5.1. 12 mutants of D15's code, all killed (writer checks, reparse and file checks, `Prepared`, both-places check, key remedy).
+- PaulBlart: 0 critical, 0 high, 1 medium (F1), 4 low. The human decided each (D16); F1, F4 and F5 are next.
+- None of the four OZO Lab repos holds the agents' public key, in files or history (checked).
+
 ## 2026-12-10 (Linux ISOs built)
 
 - Agents: the consultant, Linny, Pshelly.

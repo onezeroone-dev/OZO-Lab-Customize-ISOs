@@ -38,7 +38,7 @@ The installation operator then runs `ozo-lab-implement-prerequisites -Installati
   - the Windows evaluation ISOs, `microsoft-windows-client-evaluation.iso` and `microsoft-windows-server-evaluation.iso`, in its `ISO` folder;
   - the Linux installer ISOs, `almalinux.iso` (AlmaLinux 10.3, the boot ISO) and `debian.iso` (Debian 13.8.0, the netinst ISO), in the same folder. The script customizes exactly these versions, and checks their SHA-256 hashes.
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
-- The [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.1.0 or later.
+- The [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
 - Space on the drive with the lab folder for a copy of each evaluation ISO's contents and the two new ISOs: several gigabytes.
 
 A lab folder from an earlier version of the lab, `C:\ozo-ad-lab`, still works: if `C:\ozo-lab` doesn't exist, the script uses it.
@@ -66,7 +66,7 @@ ozo-lab-customize-isos
 ## Parameters
 |Parameter|Description|Default|
 |---------|-----------|-------|
-|`LabPath`|Specifies the lab folder that `ozo-lab-implement-prerequisites -Customization` creates. The aliases are `OZOLabDir` and `OZOADLabDir`. A folder you give is used exactly, without the fallback to `C:\ozo-ad-lab`.|`$Env:SystemDrive\ozo-lab`, or `$Env:SystemDrive\ozo-ad-lab` if only that folder exists|
+|`LabPath`|Specifies the lab folder that `ozo-lab-implement-prerequisites -Customization` creates. The aliases are `OZOLabDir` and `OZOADLabDir`. A folder you give is used exactly, without the fallback to `C:\ozo-ad-lab`; a relative path starts from PowerShell's current location.|`$Env:SystemDrive\ozo-lab`, or `$Env:SystemDrive\ozo-ad-lab` if only that folder exists|
 |`AD`|Builds the two Windows ISOs for the Active Directory lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`Linux`|Builds the AlmaLinux and Debian ISOs for the Linux lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
@@ -121,7 +121,7 @@ With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key
 - If a Linux ISO already exists, the script doesn't build it, names the file to delete and exits with `1`.
 - The first time, sign in with `ssh -t`, because `root` must choose a new password.
 - To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again.
-- With `-AD` only, the parameter is ignored.
+- With `-AD` only, the parameter is ignored, and the script says so.
 
 ### The Windows ISOs
 For each Windows ISO, client first and then server, the script:
@@ -134,7 +134,7 @@ For each Windows ISO, client first and then server, the script:
 6. creates the custom ISO with `oscdimg.exe`, in `Mount`, and moves it to the lab's `ISO` folder when it is finished;
 7. unblocks the custom ISO and, while it is still in the lab's `ISO` folder, gives it its own permissions: full control for the account signed in to the desktop, Administrators and SYSTEM, with nothing inherited;
 8. moves the custom ISO to that account's *Downloads* folder, which may not be the *Downloads* folder of the elevated account running the script;
-9. removes the staging folder, and an unfinished ISO or one that couldn't be saved, also after a failure.
+9. removes the staging folder, and an unfinished ISO, also after a failure.
 
 ### Safeguards and exit codes
 
@@ -142,7 +142,9 @@ The staging folder is in `Mount`, so it's on the same drive as the lab and movin
 
 The script finds the account signed in to the desktop from the account that File Explorer runs as; only Windows' own `explorer.exe`, in the Windows folder, counts. If File Explorer runs as more than one account in this session, the script can't tell whose *Downloads* folder to use, so it builds nothing, names the accounts and exits with `1`. Close the File Explorer windows of every account but yours, or sign out and back in, and run the script again.
 
-If the custom ISO already exists, the script skips it and says so. A custom ISO already in your *Downloads* folder is unblocked first; if that fails, the script reports the failure instead of skipping it. If any other check fails, that ISO isn't built, and the script says why. If a step fails, the script stops building that ISO and says which step failed. The mount point is always removed and the evaluation ISO always dismounted, even after a failure.
+If the custom ISO is already in your *Downloads* folder, the script unblocks it, skips it and says so; if it can't be unblocked, the script reports the failure instead of skipping it. If any other check fails, that ISO isn't built, and the script says why. If a step fails, the script stops building that ISO and says which step failed. The mount point is always removed and the evaluation ISO always dismounted, even after a failure.
+
+If a finished ISO can't be saved in your *Downloads* folder, it stays in the lab's `ISO` folder, and the script says where it is and why, and exits with `1`. Fix the problem and run the script again: it saves that ISO without building it again, so the ISO doesn't have any changes you made since. If you gave `-PublicKeyPath`, run it again without that parameter: the ISO already has your key, but a Linux ISO that doesn't exist yet would be built without it. The script leaves the ISO where it is if an ISO with the same name is already in your *Downloads* folder, which may be an incomplete copy, or if accounts other than administrators can change the lab folder or its `ISO` folder.
 
 The evaluation ISOs are mounted in `Mount` rather than to drive letters on purpose: a drive letter appears in File Explorer, and a window opened on it keeps the ISO in use, so it can't be dismounted. `Mount` keeps the lab folder's administrators-only permissions. If an earlier run was interrupted (for example by a restart), the script removes the mount point it left in `Mount`, and dismounts an evaluation ISO that is still mounted, before it mounts the ISO again; it says so in its messages. It refuses to use a folder in `Mount` that has files in it, and asks you to remove it. If `Mount` is missing, run `ozo-lab-implement-prerequisites -Customization` again, which creates it. The script never deletes a file it didn't create: if a Windows image (`sources\install.wim`) is left in the build folder from an earlier, interrupted run, the script stops rather than add to it, and asks you to remove it.
 
@@ -150,8 +152,8 @@ The script writes its messages through OZOLogger, and ends with one of these exi
 
 |Exit code|Meaning|
 |---------|-------|
-|`0`|Every ISO was built or skipped because it already existed. With `-WhatIf`, or when you decline every confirmation, nothing is built and the exit code is `0`.|
-|`1`|At least one ISO that didn't exist yet couldn't be built, an existing one in your *Downloads* folder couldn't be unblocked, or the file given with `-PublicKeyPath` couldn't be used. The messages say why.|
+|`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, or when you decline every confirmation, nothing is built and the exit code is `0`.|
+|`1`|At least one ISO that didn't exist yet couldn't be built, a finished one couldn't be saved in your *Downloads* folder, an existing one there couldn't be unblocked, the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used, or an unexpected error stopped the script. The messages say why.|
 
 Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`. To build an ISO again, move or delete it from your *Downloads* folder and from the lab's `ISO` folder first.
 

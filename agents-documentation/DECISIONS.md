@@ -89,5 +89,24 @@ supersedes the old one, and note that in the old entry.
   human to decide: answered"), and decision 12 there, the Windows ISOs' names.
 - **Decision (the human):** a finished ISO that can't be saved to *Downloads*
   is kept in the lab's `ISO` folder and reported, so the processing time isn't
-  wasted; `-AD` with a key says the key was ignored. Not built yet.
+  wasted; `-AD` with a key says the key was ignored. Both built 2026-12-10 (D15).
 - **Alternative:** delete and rebuild (Pshelly's first build).
+
+## D15: How a finished ISO is kept and saved later (2026-12-10)
+
+- **Decision (the human, D14):** keep it in `<lab>\ISO\`, say where and why, exit 1; the next run retries. The rest is Pshelly's design, **for PaulBlart to review**.
+- **Finished or partial:** where it is tells. `PublishISO` renames an ISO into `ISO\` only when complete (Mount and ISO on one volume), so one there is finished. No marker file. `TestKeptISO` refuses if `ISO\` or `Mount` is a reparse point, which could turn that rename into a copy. Same name in `ISO\` and Downloads: neither is touched, exit 1, because a cross-drive move killed midway leaves that.
+- **Trust:** nothing elevated touches the kept ISO unless it is an ordinary file, not a link, and the lab folder and `ISO\` can be changed by nobody but Administrators and SYSTEM (the operator counts as somebody), and the ISO by nobody else but the operator. Otherwise it's left there, exit 1. So a legacy `C:\ozo-ad-lab` keeps the ISO but never moves it: a planted hard link would otherwise get the operator's full control through `Set-Acl`.
+- **Permissions on the kept ISO:** left as they are. If the failed run had already given the operator full control, the next run skips the unblock and permissions (both done, in that order) and only moves it, so nothing is set by path on a file the operator can change. Locking it again was rejected: that is itself an elevated `Set-Acl` by path after the operator had access.
+- **Keys:** with `-PublicKeyPath`, an existing Linux ISO still fails the run, a kept one included; the message says to run without it to save the kept one. Without it, a kept ISO is saved and the message says it may hold a key.
+- **Behaviour change:** an ISO found only in `ISO\` was skipped with exit 0; now it's saved, or the run exits 1.
+- **Residual:** between the check and the move, an operator who already has full control of the kept ISO could replace it with a symbolic link (needs the symbolic-link privilege or Developer Mode); a move on one drive moves the link itself, a move between drives might copy its target. The first run's move has the same window.
+
+## D16: PaulBlart's review findings (2026-12-10, the human)
+
+- **F1, fix:** `Move-Item` follows a folder or junction that has the ISO's name; use `[IO.File]::Move`.
+- **F2, accepted (Low):** *Downloads* swapped for a junction between the check and the move. Earlier reasoning ("the file name is fixed", Implement-Prerequisites D21) was incomplete: a junction to `\RPC Control` plus an object-manager symlink can choose the full destination name, so a won race could plant a file in an admin folder. Accepted anyway: a window of milliseconds, and the attacker must already run code as the operator. A real fix means not moving the ISO at all.
+- **F3, accepted (Low):** `TestKeptISO` doesn't check who owns the lab folder, `ISO\` or the ISO, nor whether the lab folder is a link. Implement-Prerequisites refuses an untrusted owner. Optional later fix: about 5 lines.
+- **F4, warn and don't stop:** an ISO already in *Downloads* that came from the internet. Operators may have got it from an intranet site where a colleague (the "customizer") put it. The human suggested "maybe" an "are you sure?" question; the consultant recommends the warning alone, because a question would hang or fail unattended runs.
+- **F5, fix:** refuse a network path for `-LabPath`.
+- **I1, I3, I4, accepted:** a kept ISO swapped for a link; a key file that links to a network path; OZOLogger loaded by minimum version.
