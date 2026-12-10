@@ -29,6 +29,11 @@ BeforeAll {
         If ($script:Text.IndexOf($Real) -lt 0) { throw "The script no longer moves its ISOs as the tests expect; update the test copy." }
         $script:TestText = $script:TestText.Replace($Real, ('Move-Item -LiteralPath ' + $Move.Replace(',', ' -Destination ') + ' -ErrorAction Stop'))
     }
+    # Make every copy stop before it uses a Downloads folder outside the TestDrive, so no test, and no mutant of the script, can reach a real one; child processes inherit the variable, and without it the copy always stops
+    $Env:OZOTestRoot = [String]$TestDrive
+    $Anchor = '        # Determine if the lab folder was given; resolve it to a full path first'
+    If ($script:TestText.IndexOf($Anchor) -lt 0) { throw "The script no longer chooses its Downloads folder as the tests expect; update the test copy." }
+    $script:TestText = $script:TestText.Replace($Anchor, ('        If ([String]::IsNullOrEmpty($Env:OZOTestRoot) -eq $true -Or $this.downloadsDirectory.StartsWith(($Env:OZOTestRoot + "\"),[System.StringComparison]::OrdinalIgnoreCase) -eq $false) { throw ("OZO TEST GUARD: refused the Downloads folder " + $this.downloadsDirectory) }' + "`r`n" + $Anchor))
     $null = New-Item -Path "Function:\global:Get-OZOTestLinuxTable" -Force -Value { $global:OZOTestLinuxTable }
     Set-Content -LiteralPath $script:ScriptUnderTest -Value (($script:TestText.Replace($Table, 'ForEach ($Definition in (Get-OZOTestLinuxTable)) {') -replace '(?m)^#Requires .*\r?$', '').Replace($Create, '[OzoISOBase]::NewDirectoryWithSecurity($StagingDir,(Get-OZOTestStagingSecurity -Path $StagingDir -Requested ([OzoISOBase]::NewAdminOnlySecurity())))')) -Encoding Ascii
     # Keep a second copy for the tests that dot-source it; dot-sourcing the copy that other tests run would define its classes again and mix the two sets
@@ -90,6 +95,20 @@ BeforeAll {
         }
         return $Root
     }
+    # Add-FakeExplorer function; adds a fake File Explorer process; Windows reports its path as "C:\WINDOWS\Explorer.EXE", so the default has the same capitals
+    Function Add-FakeExplorer {
+        Param ([String]$Sid, $Path = (Join-Path -Path $Env:SystemRoot -ChildPath "Explorer.EXE"), [Int32]$ReturnValue = 0, [Switch]$Throws)
+        $global:OZOTestExplorers.Add([PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $Path; OwnerSid = $Sid; ReturnValue = $ReturnValue; Throws = $Throws.IsPresent })
+    }
+    # Add-FakeProfile function; gives accounts a fake profile folder in a test host, and returns the path of its Downloads folder, which it creates
+    Function Add-FakeProfile {
+        Param ([String]$Root, [String[]]$Sid)
+        $OperatorProfile = Join-Path -Path $Root -ChildPath "Users\operator"
+        $OperatorDownloads = Join-Path -Path $OperatorProfile -ChildPath "Downloads"
+        $null = [System.IO.Directory]::CreateDirectory($OperatorDownloads)
+        ForEach ($Owner in $Sid) { $global:OZOTestProfiles[$Owner] = $OperatorProfile }
+        return $OperatorDownloads
+    }
     # Get-LogText function; returns every logged message as one string
     Function Get-LogText {
         ($global:OZOTestLog | ForEach-Object { $_.Message }) -join "`n"
@@ -101,9 +120,10 @@ AfterAll {
     $Env:USERPROFILE = $script:RealEnvironment.USERPROFILE
     $Env:SystemDrive = $script:RealEnvironment.SystemDrive
     ${Env:ProgramFiles(x86)} = $script:RealEnvironment.ProgramFilesX86
+    Remove-Item -Path "Env:\OZOTestRoot" -ErrorAction SilentlyContinue
     ForEach ($Name in $global:OZOTestStubNames) { Remove-Item -Path ("Function:\global:" + $Name) -ErrorAction SilentlyContinue }
     Remove-Item -Path "Function:\global:Get-OZOTestStagingSecurity", "Function:\global:Get-OZOTestLinuxTable" -ErrorAction SilentlyContinue
-    Remove-Variable -Name OZOTestStubNames, OZOTestLog, OZOTestExitCode, OZOTestAttached, OZOTestMountVol, OZOTestMountAcl, OZOTestStaging, OZOTestRoboCopy, OZOTestRoboExit, OZOTestOrder, OZOTestLinuxTable -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable -Name OZOTestStubNames, OZOTestLog, OZOTestExitCode, OZOTestAttached, OZOTestMountVol, OZOTestMountAcl, OZOTestStaging, OZOTestRoboCopy, OZOTestRoboExit, OZOTestOrder, OZOTestLinuxTable, OZOTestExplorers, OZOTestProfiles -Scope Global -ErrorAction SilentlyContinue
 }
 
 Describe "Script file" {
@@ -179,8 +199,22 @@ Describe "ozo-lab-customize-isos" {
         }
         # Set-Acl only records; no test changes a real ACL
         Mock -CommandName Set-Acl -MockWith { }
-        # No desktop account by default, so the running account's Downloads folder is used
-        Mock -CommandName Get-CimInstance -MockWith { }
+        # Fake the desktop account's lookup from the lists of File Explorer processes and profile folders; both are empty by default, so the running account's Downloads folder is used. Any request but the script's own three throws
+        $global:OZOTestExplorers = [System.Collections.Generic.List[PSCustomObject]]::new()
+        $global:OZOTestProfiles = @{}
+        Mock -CommandName Get-CimInstance -MockWith {
+            $Asked = [String]$PesterBoundParameters.ClassName + ": " + [String]$PesterBoundParameters.Filter
+            If ($Asked -ceq ("Win32_Process: Name='explorer.exe' AND SessionId=" + [System.Diagnostics.Process]::GetCurrentProcess().SessionId)) { return $global:OZOTestExplorers.ToArray() }
+            If ($Asked -cnotmatch "\AWin32_UserProfile: SID='(S-1-[0-9-]+)'\z") { throw ("The fake Get-CimInstance doesn't know " + $Asked) }
+            If ($global:OZOTestProfiles.ContainsKey($Matches[1]) -eq $true) { [PSCustomObject]@{ LocalPath = $global:OZOTestProfiles[$Matches[1]] } }
+        }
+        Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith {
+            If ($PesterBoundParameters.MethodName -cne "GetOwnerSid") { throw ("The fake Invoke-CimMethod refused " + $PesterBoundParameters.MethodName) }
+            # As the real Invoke-CimMethod does, return nothing under -WhatIf unless it is turned off for this call
+            If ($WhatIfPreference -eq $true -and $PesterBoundParameters.WhatIf -ne $false) { return }
+            If ($PesterBoundParameters.InputObject.Throws -eq $true) { throw "Injected owner failure" }
+            [PSCustomObject]@{ ReturnValue = $PesterBoundParameters.InputObject.ReturnValue; Sid = $PesterBoundParameters.InputObject.OwnerSid }
+        }
         # Fake robocopy: copies the build folder into the staging folder, skipping reparse points as /XJ does, and records the call and order
         $global:OZOTestRoboCopy = [System.Collections.Generic.List[String]]::new()
         $global:OZOTestRoboExit = 1
@@ -499,6 +533,36 @@ Describe "ozo-lab-customize-isos" {
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
             Get-Content -LiteralPath $Existing | Should -Be "earlier run"
         }
+        It "regression: fails, doesn't skip, an ISO when <Case> has its name in Downloads, says what to do, and exits with 1" -ForEach @(
+            @{ Case = "a folder"; Link = $false; Target = ""; Message = "is a folder, not an ISO; move, rename or delete the folder and run this script again" }
+            @{ Case = "a junction"; Link = $true; Target = "elsewhere"; Message = "is a junction or symbolic link to a folder, not an ISO; rename or delete the link and run this script again" }
+            @{ Case = "a junction to a folder that is gone"; Link = $true; Target = "gone"; Message = "is a junction or symbolic link to a folder, not an ISO; rename or delete the link and run this script again" }
+        ) {
+            $Root = New-TestHost
+            $Existing = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso"
+            # Determine if it is a link
+            If ($Link -eq $true) {
+                $TargetPath = Join-Path -Path $Root -ChildPath $Target
+                $null = New-Item -ItemType Directory -Path $TargetPath
+                $null = New-Item -ItemType Junction -Path $Existing -Target $TargetPath
+                If ($Target -eq "gone") { [System.IO.Directory]::Delete($TargetPath) }
+            } Else {
+                $null = New-Item -ItemType Directory -Path $Existing
+            }
+            $global:LASTEXITCODE = -1
+            & $script:ScriptUnderTest -AD
+            $global:LASTEXITCODE | Should -Be 1
+            $Results = @($global:OZOTestLog | Where-Object { $_.Message -like "OZO-AD-Lab-Windows-Client results:*" })
+            $Results.Count | Should -Be 1
+            $Results[0].Level | Should -Be "Error"
+            $Results[0].Message | Should -Be ("OZO-AD-Lab-Windows-Client results: Not built or saved, because " + $Existing + " " + $Message)
+            # It is neither built nor touched, and the other ISO is still built
+            Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
+            Should -Invoke -CommandName Unblock-File -Times 0 -Exactly -ParameterFilter { $LiteralPath -eq $Existing }
+            [System.IO.File]::GetAttributes($Existing) -band [System.IO.FileAttributes]::Directory | Should -Not -Be 0
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
+            [System.IO.Directory]::Delete($Existing)
+        }
         It "regression: exits with 0 on a rerun after both ISOs were built (D6)" {
             $Root = New-TestHost
             ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) { Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Name)) -Value "earlier run" }
@@ -644,7 +708,17 @@ Describe "ozo-lab-customize-isos" {
             @($global:OZOTestMountVol | Where-Object { $_ -like "* /D" }).Count | Should -Be 2
             Should -Invoke -CommandName Dismount-DiskImage -Times 2 -Exactly
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
-            Get-LogText | Should -Match "Failed to copy source ISO"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to copy source ISO with error .*Injected copy failure"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to copy source ISO with error .*Injected copy failure"
+            $global:LASTEXITCODE | Should -Be 1
+        }
+        It "says that the source ISO is empty when it can't be copied for that reason" {
+            $Root = New-TestHost
+            # Attach nothing: the mount point folder stays empty, as an empty volume's would
+            Mock -CommandName Start-Process -ParameterFilter { $FilePath -like "*\mountvol.exe" } -MockWith { [PSCustomObject]@{ ExitCode = 0 } }
+            $global:LASTEXITCODE = -1
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Failed to copy source ISO with error " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\microsoft-windows-client-evaluation") + " is empty"))
             $global:LASTEXITCODE | Should -Be 1
         }
         It "dismounts and removes the folder when mountvol can't attach the volume, and exits with 1" {
@@ -823,6 +897,32 @@ Describe "ozo-lab-customize-isos" {
             $global:LASTEXITCODE | Should -Be 1
             [System.IO.Directory]::Delete($Link)
         }
+        It "refuses <Case> under Builds\Windows Client, and builds nothing from it" -ForEach @(
+            @{ Case = "a hidden junction"; Parent = ""; HideParent = $false }
+            @{ Case = "a junction in a hidden folder"; Parent = "Hidden folder\"; HideParent = $true }
+        ) {
+            $Root = New-TestHost
+            $Target = Join-Path -Path $Root -ChildPath "elsewhere"
+            $Link = Join-Path -Path $Root -ChildPath ("ozo-lab\Builds\Windows Client\" + $Parent + "planted")
+            $null = New-Item -ItemType Directory -Path $Target
+            $null = New-Item -ItemType Directory -Path (Split-Path -Path $Link -Parent) -Force
+            $null = New-Item -ItemType Junction -Path $Link -Target $Target
+            $Hide = $Link
+            If ($HideParent -eq $true) { $Hide = Split-Path -Path $Link -Parent }
+            [System.IO.File]::SetAttributes($Hide, ([System.IO.File]::GetAttributes($Hide) -bor [System.IO.FileAttributes]::Hidden))
+            Try {
+                # Prove that it is hidden, and that the junction is still one
+                [String]([System.IO.File]::GetAttributes($Hide)) | Should -Match "Hidden"
+                [String]([System.IO.File]::GetAttributes($Link)) | Should -Match "ReparsePoint"
+                $global:LASTEXITCODE = -1
+                & $script:ScriptUnderTest -AD
+            } Finally {
+                [System.IO.Directory]::Delete($Link)
+            }
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: " + $Link + " is a junction or symbolic link (a reparse point); the build folder must hold only ordinary files and folders"))
+            @($global:OZOTestRoboCopy | Where-Object { $_ -like "*Builds\Windows Client*" }).Count | Should -Be 0
+            $global:LASTEXITCODE | Should -Be 1
+        }
         It "regression: refuses a Builds\Windows Server folder that is itself a junction" {
             $Root = New-TestHost
             $Server = Join-Path -Path $Root -ChildPath "ozo-lab\Builds\Windows Server"
@@ -923,11 +1023,9 @@ Describe "ozo-lab-customize-isos" {
         It "regression: saves the ISOs in the Downloads folder of the account signed in to the desktop, not the elevated account's" {
             $Root = New-TestHost
             $OperatorProfile = Join-Path -Path $Root -ChildPath "Users\operator"
-            $null = New-Item -ItemType Directory -Path (Join-Path -Path $OperatorProfile -ChildPath "Downloads") -Force
             $OperatorSid = "S-1-5-21-1111111111-2222222222-3333333333-1001"
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe") } }
-            Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = $OperatorSid } }
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_UserProfile" } -MockWith { [PSCustomObject]@{ LocalPath = $OperatorProfile } }
+            Add-FakeExplorer -Sid $OperatorSid
+            $null = Add-FakeProfile -Root $Root -Sid $OperatorSid
             & $script:ScriptUnderTest -AD
             ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) {
                 $Expected = Join-Path -Path $OperatorProfile -ChildPath ("Downloads\" + $Name)
@@ -937,24 +1035,20 @@ Describe "ozo-lab-customize-isos" {
                 Should -Invoke -CommandName Set-Acl -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $InLab -and $AclObject.AreAccessRulesProtected -eq $true -and ((@($AclObject.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value + ":" + $_.FileSystemRights }) | Sort-Object) -join ",") -eq ((@(($OperatorSid + ":FullControl"), "S-1-5-18:FullControl", "S-1-5-32-544:FullControl") | Sort-Object) -join ",") }
                 Should -Invoke -CommandName Set-Acl -Times 0 -Exactly -ParameterFilter { $LiteralPath -eq $Expected }
             }
-            Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly -ParameterFilter { $ClassName -eq "Win32_UserProfile" -and $Filter -eq ("SID='" + $OperatorSid + "'") }
+            Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" -and $PesterBoundParameters.Filter -eq ("SID='" + $OperatorSid + "'") }
             Get-LogText | Should -Match ([Regex]::Escape("Saving the ISOs in " + (Join-Path -Path $OperatorProfile -ChildPath "Downloads")))
         }
         It "skips an ISO already in the operator's Downloads folder" {
             $Root = New-TestHost
-            $OperatorProfile = Join-Path -Path $Root -ChildPath "Users\operator"
-            $null = New-Item -ItemType Directory -Path (Join-Path -Path $OperatorProfile -ChildPath "Downloads") -Force
-            Set-Content -LiteralPath (Join-Path -Path $OperatorProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso") -Value "earlier run"
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe") } }
-            Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = "S-1-5-21-1111111111-2222222222-3333333333-1001" } }
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_UserProfile" } -MockWith { [PSCustomObject]@{ LocalPath = $OperatorProfile } }
+            $OperatorSid = "S-1-5-21-1111111111-2222222222-3333333333-1001"
+            Add-FakeExplorer -Sid $OperatorSid
+            Set-Content -LiteralPath (Join-Path -Path (Add-FakeProfile -Root $Root -Sid $OperatorSid) -ChildPath "OZO-AD-Lab-Windows-Client.iso") -Value "earlier run"
             & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Skipped"
         }
         It "warns, and uses the running account's Downloads folder, when the operator's can't be found" {
             $Root = New-TestHost
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe") } }
-            Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = "S-1-5-21-1111111111-2222222222-3333333333-1001" } }
+            Add-FakeExplorer -Sid "S-1-5-21-1111111111-2222222222-3333333333-1001"
             & $script:ScriptUnderTest -AD
             @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "Unable to find the Downloads folder of *" }).Count | Should -Be 1
             Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
@@ -1104,20 +1198,36 @@ Describe "ozo-lab-customize-isos" {
     }
 
     Describe "Desktop account (PaulBlart F3)" {
+        BeforeAll {
+            # Assert-Saved function; asserts that the run succeeded and saved both Windows ISOs in this folder, and nothing in any other Downloads folder
+            Function Assert-Saved {
+                Param ([String]$Downloads)
+                $global:LASTEXITCODE | Should -Be 0
+                ForEach ($Name in @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso")) {
+                    $Expected = Join-Path -Path $Downloads -ChildPath $Name
+                    Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq $Expected }
+                }
+                Should -Invoke -CommandName Move-Item -Times 2 -Exactly -ParameterFilter { "$Destination" -like "*\Downloads\*" }
+            }
+            # Assert-Unknown function; asserts that no other desktop account was found: the ISOs are in the running account's Downloads folder, no profile was looked for and nothing was said
+            Function Assert-Unknown {
+                Param ([String]$Root)
+                Assert-Saved -Downloads (Join-Path -Path $Root -ChildPath "Users\tester\Downloads")
+                Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+                Get-LogText | Should -Not -Match "Downloads folder of"
+            }
+        }
         BeforeEach {
-            # Set in BeforeEach, which shares the test's scope, so the mocks see them
-            $ExplorerPath = Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe"
             $OtherA = "S-1-5-21-1111111111-2222222222-3333333333-1001"
             $OtherB = "S-1-5-21-1111111111-2222222222-3333333333-1002"
-            # The mocks read them through dynamic scope, which the analyzer can't see
-            $null = $ExplorerPath, $OtherA, $OtherB
-            # Each fake explorer.exe carries its owner; GetOwnerSid returns it
-            Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { [PSCustomObject]@{ ReturnValue = 0; Sid = $InputObject.OwnerSid } }
+            # The tests read them, which the analyzer can't see
+            $null = $OtherA, $OtherB
+            $global:LASTEXITCODE = -1
         }
         It "regression: refuses to build when File Explorer runs as two accounts in the session, naming both, and exits with 1" {
             $null = New-TestHost
-            # SIDs that translate on any Windows machine, so the account names are really checked; the expected names come from .NET, so the test is locale-safe
-            $SidA = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            # Well-known SIDs (LOCAL SERVICE and SYSTEM), which translate on any Windows machine, offline too, so the account names are really checked; the expected names come from .NET, so the test is locale-safe
+            $SidA = "S-1-5-19"
             $SidB = "S-1-5-18"
             $NameA = (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $SidA).Translate([System.Security.Principal.NTAccount]).Value
             $NameB = (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $SidB).Translate([System.Security.Principal.NTAccount]).Value
@@ -1126,48 +1236,151 @@ Describe "ozo-lab-customize-isos" {
             $NameB | Should -Not -BeNullOrEmpty
             $NameA | Should -Not -Be $SidA
             $NameB | Should -Not -Be $SidB
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith {
-                [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath; OwnerSid = $SidA }
-                [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath; OwnerSid = $SidB }
-            }
-            $global:LASTEXITCODE = -1
+            Add-FakeExplorer -Sid $SidA
+            Add-FakeExplorer -Sid $SidB
             & $script:ScriptUnderTest -AD
             $Errors = @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" })
             $Errors.Count | Should -Be 1
-            $Errors[0].Message | Should -Match ([Regex]::Escape(": " + $NameA + " (" + $SidA + ") and " + $NameB + " (" + $SidB + "). The script can't tell which account the ISOs are for"))
+            $Errors[0].Message | Should -BeExactly ("Refusing to build the ISOs, because File Explorer runs as more than one account in this session: " + $NameA + " (" + $SidA + ") and " + $NameB + " (" + $SidB + "). The script can't tell which account the ISOs are for. Close the File Explorer windows of every account but yours, or sign out and back in, and run this script again.")
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly
             $global:LASTEXITCODE | Should -Be 1
         }
-        It "uses the one account when several File Explorer processes belong to it" {
-            $Root = New-TestHost
-            $OperatorProfile = Join-Path -Path $Root -ChildPath "Users\operator"
-            $null = New-Item -ItemType Directory -Path (Join-Path -Path $OperatorProfile -ChildPath "Downloads") -Force
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith {
-                [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath; OwnerSid = $OtherA }
-                [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath.ToUpperInvariant(); OwnerSid = $OtherA }
-            }
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_UserProfile" } -MockWith { [PSCustomObject]@{ LocalPath = $OperatorProfile } }
+        It "regression: finds the desktop account's Downloads folder with -WhatIf too, builds nothing and exits with 0" {
+            $OperatorDownloads = Add-FakeProfile -Root (New-TestHost) -Sid $OtherA
+            Add-FakeExplorer -Sid $OtherA
+            & $script:ScriptUnderTest -AD -WhatIf
+            $global:LASTEXITCODE | Should -Be 0
+            @($global:OZOTestLog | Where-Object { $_.Message -like ("Saving the ISOs in " + [WildcardPattern]::Escape($OperatorDownloads) + ", *") }).Count | Should -Be 1
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: not built"
+            # The lookup only reads, so it doesn't prompt under -Confirm either
+            Should -Invoke -CommandName Invoke-CimMethod -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ContainsKey("Confirm") -and $PesterBoundParameters.Confirm -eq $false }
+        }
+        It "uses the one account when several File Explorer processes belong to it, however Windows capitalizes their paths" {
+            $OperatorDownloads = Add-FakeProfile -Root (New-TestHost) -Sid $OtherA
+            Add-FakeExplorer -Sid $OtherA
+            Add-FakeExplorer -Sid $OtherA -Path (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe").ToUpperInvariant()
             & $script:ScriptUnderTest -AD
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $OperatorProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso") }
+            Assert-Saved -Downloads $OperatorDownloads
+        }
+        It "uses the running account's Downloads folder, with no message or profile query, when that account is the one signed in to the desktop" {
+            $Root = New-TestHost
+            $CurrentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            # Its fake profile is another folder, so looking it up would save the ISOs there
+            $null = Add-FakeProfile -Root $Root -Sid $CurrentSid
+            Add-FakeExplorer -Sid $CurrentSid
+            & $script:ScriptUnderTest -AD
+            Assert-Unknown -Root $Root
+            Should -Invoke -CommandName Invoke-CimMethod -Times 1 -Exactly
+        }
+        It "names the desktop account, not its SID, when Windows knows its name" {
+            $SystemSid = "S-1-5-18"
+            $SystemName = (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $SystemSid).Translate([System.Security.Principal.NTAccount]).Value
+            $SystemName | Should -Not -Be $SystemSid
+            $OperatorDownloads = Add-FakeProfile -Root (New-TestHost) -Sid $SystemSid
+            Add-FakeExplorer -Sid $SystemSid
+            & $script:ScriptUnderTest -AD
+            Assert-Saved -Downloads $OperatorDownloads
+            @($global:OZOTestLog | Where-Object { $_.Message -like "Saving the ISOs in *" }).Message | Should -BeExactly ("Saving the ISOs in " + $OperatorDownloads + ", the Downloads folder of " + $SystemName + ", who is signed in to this desktop.")
         }
         It "regression: ignores an explorer.exe that isn't <Case>" -ForEach @(
-            @{ Case = "Windows' own"; Path = "C:\Users\Public\explorer.exe" }
-            @{ Case = "reporting its path"; Path = $null }
+            @{ Case = "Windows' own"; FakePath = "C:\Users\Public\explorer.exe" }
+            @{ Case = "reporting its path"; FakePath = $null }
         ) {
             $Root = New-TestHost
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $Path; OwnerSid = $OtherA } }
+            $null = Add-FakeProfile -Root $Root -Sid $OtherA
+            Add-FakeExplorer -Sid $OtherA -Path $FakePath
             & $script:ScriptUnderTest -AD
+            Assert-Unknown -Root $Root
             Should -Invoke -CommandName Invoke-CimMethod -Times 0 -Exactly
-            Should -Invoke -CommandName Get-CimInstance -Times 0 -Exactly -ParameterFilter { $ClassName -eq "Win32_UserProfile" }
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
         }
-        It "regression: treats an owner that isn't a well-formed SID as unknown, and never puts it in a CIM filter" {
-            $Root = New-TestHost
-            Mock -CommandName Get-CimInstance -ParameterFilter { $ClassName -eq "Win32_Process" } -MockWith { [PSCustomObject]@{ Name = "explorer.exe"; ExecutablePath = $ExplorerPath; OwnerSid = "S-1-5-21-1' OR SID LIKE '%" } }
+        It "ignores another account's explorer.exe that isn't Windows' own, listed <Order> beside the real one" -ForEach @(@{ Order = "first" }, @{ Order = "last" }) {
+            $OperatorDownloads = Add-FakeProfile -Root (New-TestHost) -Sid $OtherA
+            $Foreign = @{ Sid = $OtherB; Path = "C:\Users\Public\explorer.exe" }
+            If ($Order -eq "first") { Add-FakeExplorer @Foreign }
+            Add-FakeExplorer -Sid $OtherA
+            If ($Order -eq "last") { Add-FakeExplorer @Foreign }
             & $script:ScriptUnderTest -AD
-            Should -Invoke -CommandName Get-CimInstance -Times 0 -Exactly -ParameterFilter { $ClassName -eq "Win32_UserProfile" }
-            Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso") }
+            Assert-Saved -Downloads $OperatorDownloads
+            @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "*Downloads folder of*" }).Count | Should -Be 0
+        }
+        It "treats the desktop account as unknown when <Case>" -ForEach @(
+            @{ Case = "the only owner can't be read"; Unreadable = @{ ReturnValue = 2 }; Order = "alone"; Calls = 1 }
+            @{ Case = "the first owner can't be read and the second is known"; Unreadable = @{ ReturnValue = 2 }; Order = "first"; Calls = 1 }
+            @{ Case = "the first owner is known and the second can't be read"; Unreadable = @{ ReturnValue = 2 }; Order = "last"; Calls = 2 }
+            @{ Case = "reading the first of two owners throws"; Unreadable = @{ Throws = $true }; Order = "first"; Calls = 1 }
+            @{ Case = "reading the second of two owners throws"; Unreadable = @{ Throws = $true }; Order = "last"; Calls = 2 }
+        ) {
+            $Root = New-TestHost
+            # Both accounts have a Downloads folder, so a wrong choice would save the ISOs there
+            $null = Add-FakeProfile -Root $Root -Sid $OtherA, $OtherB
+            If ($Order -eq "last") { Add-FakeExplorer -Sid $OtherA }
+            Add-FakeExplorer -Sid $OtherB @Unreadable
+            If ($Order -eq "first") { Add-FakeExplorer -Sid $OtherA }
+            & $script:ScriptUnderTest -AD
+            Assert-Unknown -Root $Root
+            Should -Invoke -CommandName Invoke-CimMethod -Times $Calls -Exactly
+        }
+        It "treats the desktop account as unknown when the process query fails" {
+            $Root = New-TestHost
+            Mock -CommandName Get-CimInstance -MockWith { throw "Injected CIM failure" }
+            & $script:ScriptUnderTest -AD
+            Assert-Unknown -Root $Root
+        }
+        It "regression: treats an owner that isn't a well-formed SID (<Case>) as unknown, and never puts it in a CIM filter" -ForEach @(
+            @{ Case = "text after it"; Owner = "S-1-5-21-1' OR SID LIKE '%" }
+            @{ Case = "text before it"; Owner = "X' OR SID='S-1-5-18" }
+            @{ Case = "an apostrophe after it"; Owner = "S-1-5-18'" }
+            @{ Case = "a newline after it"; Owner = "S-1-5-18`n" }
+        ) {
+            $Root = New-TestHost
+            Add-FakeExplorer -Sid $Owner
+            & $script:ScriptUnderTest -AD
+            Assert-Unknown -Root $Root
+        }
+        It "warns, and uses the running account's Downloads folder, when the desktop account's <Case>" -ForEach @(
+            @{ Case = "profile has no Downloads folder" }
+            @{ Case = "Downloads is a file" }
+            @{ Case = "profile query fails" }
+        ) {
+            $Root = New-TestHost
+            $OperatorDownloads = Add-FakeProfile -Root $Root -Sid $OtherA
+            Add-FakeExplorer -Sid $OtherA
+            If ($Case -eq "profile query fails") {
+                Mock -CommandName Get-CimInstance -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" } -MockWith { throw "Injected profile failure" }
+            } Else {
+                [System.IO.Directory]::Delete($OperatorDownloads)
+                If ($Case -eq "Downloads is a file") { [System.IO.File]::WriteAllText($OperatorDownloads, "not a folder") }
+            }
+            & $script:ScriptUnderTest -AD
+            $RunningDownloads = Join-Path -Path $Root -ChildPath "Users\tester\Downloads"
+            Assert-Saved -Downloads $RunningDownloads
+            # The SID belongs to no account, so it stands in for the name
+            @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "*Downloads folder of*" }).Message | Should -BeExactly ("Unable to find the Downloads folder of " + $OtherA + ", who is signed in to this desktop, so saving the ISOs in " + $RunningDownloads + ".")
+            Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" }
+        }
+        It "uses a desktop account's Downloads folder whose path holds wildcard characters" {
+            $OperatorDownloads = Add-FakeProfile -Root (New-TestHost -RootSuffix " [1]") -Sid $OtherA
+            $OperatorDownloads | Should -Match "\[1\]"
+            Add-FakeExplorer -Sid $OtherA
+            & $script:ScriptUnderTest -AD
+            Assert-Saved -Downloads $OperatorDownloads
+        }
+        It "stops a run that would use a Downloads folder outside the TestDrive, so no test can reach a real one" {
+            $null = New-TestHost
+            # A folder that doesn't exist, beside the TestDrive
+            $Env:USERPROFILE = [String]$TestDrive + "-outside"
+            { & $script:ScriptUnderTest -AD } | Should -Throw -ExpectedMessage "OZO TEST GUARD: refused the Downloads folder *-outside\Downloads"
+            $Env:USERPROFILE = Join-Path -Path $TestDrive -ChildPath "inside"
+            $Env:OZOTestRoot = $null
+            Try {
+                { & $script:ScriptUnderTest -AD } | Should -Throw -ExpectedMessage "OZO TEST GUARD: *"
+                # A folder on the network, which starts with the backslash that an unset variable leaves the guard looking for; -WhatIf, so nothing is touched if the guard lets it through
+                $Env:USERPROFILE = "\\localhost\OZOTestNoSuchShare"
+                { & $script:ScriptUnderTest -AD -WhatIf } | Should -Throw -ExpectedMessage "OZO TEST GUARD: refused the Downloads folder \\localhost\OZOTestNoSuchShare\Downloads"
+            } Finally {
+                $Env:OZOTestRoot = [String]$TestDrive
+            }
         }
     }
 
@@ -1334,6 +1547,22 @@ Describe "ozo-lab-customize-isos" {
                 Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: .*almalinux\.iso does not exist; run ozo-lab-implement-prerequisites"
                 @($global:OZOTestLog | Where-Object { $_.Message -like "*AlmaLinux results:*" }).Level | Should -Be "Error"
                 ForEach ($Label in @("OZO-AD-Lab-Windows-Client", "OZO-AD-Lab-Windows-Server", "OZO-Linux-Lab-Debian")) { Get-LogText | Should -Match ($Label + " results: Success") }
+            }
+            It "regression: fails a Linux ISO when a folder has its name in Downloads, with a key: <Key>, and exits with 1" -ForEach @(@{ Key = $false }, @{ Key = $true }) {
+                $Root = New-LinuxHost
+                $Existing = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-Linux-Lab-Debian.iso"
+                $null = New-Item -ItemType Directory -Path $Existing
+                $Arguments = @{ Linux = $true }
+                If ($Key -eq $true) { $Arguments.PublicKeyPath = (New-KeyFile -Root $Root) }
+                & $script:ScriptUnderTest @Arguments
+                $global:LASTEXITCODE | Should -Be 1
+                $Results = @($global:OZOTestLog | Where-Object { $_.Message -like "OZO-Linux-Lab-Debian results:*" })
+                $Results.Count | Should -Be 1
+                $Results[0].Level | Should -Be "Error"
+                $Results[0].Message | Should -Be ("OZO-Linux-Lab-Debian results: Not built or saved, because " + $Existing + " is a folder, not an ISO; move, rename or delete the folder and run this script again")
+                @($global:OZOTestStaging | Where-Object { $_.Path -like "*OZO-Linux-Lab-Debian.staging" }).Count | Should -Be 0
+                @(Get-ChildItem -LiteralPath $Existing -Force).Count | Should -Be 0
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: .*Success"
             }
             It "skips a Linux ISO that already exists in Downloads when no key is given, and exits with 0" {
                 $Root = New-LinuxHost
@@ -1857,6 +2086,21 @@ Describe "ozo-lab-customize-isos" {
                 [System.IO.File]::ReadAllText($InDownloads) | Should -Be "part"
                 Should -Invoke -CommandName Unblock-File -Times 0 -Exactly -ParameterFilter { $LiteralPath -eq $InDownloads }
             }
+            It "regression: leaves a kept ISO where it is when a folder has its name in Downloads, and the next run saves it once the folder is gone" {
+                $Root = New-TestHost
+                $Kept = New-KeptISO -Root $Root
+                $InDownloads = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso"
+                $null = New-Item -ItemType Directory -Path $InDownloads
+                & $script:ScriptUnderTest -AD
+                $global:LASTEXITCODE | Should -Be 1
+                (Get-Result).Message | Should -Be ("OZO-AD-Lab-Windows-Client results: Not built or saved, because " + $InDownloads + " is a folder, not an ISO; move, rename or delete the folder and run this script again")
+                [System.IO.File]::ReadAllText($Kept) | Should -Be "kept"
+                [System.IO.Directory]::Delete($InDownloads)
+                $global:LASTEXITCODE = -1
+                & $script:ScriptUnderTest -AD
+                $global:LASTEXITCODE | Should -Be 0
+                [System.IO.File]::ReadAllText($InDownloads) | Should -Be "kept"
+            }
             It "never saves an unfinished ISO that an interrupted run left in Mount; it builds the ISO" {
                 $Root = New-TestHost
                 Set-Content -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.partial.iso") -Value "interrupted"
@@ -1902,7 +2146,11 @@ Describe "ozo-lab-customize-isos" {
                 $Text = Get-Content -LiteralPath $script:ScriptUnderTest -Raw
                 If ($Text.IndexOf($Find) -lt 0) { throw "The script no longer creates its logger as the tests expect; update the test copy." }
                 $Path = Join-Path -Path $TestDrive -ChildPath "child.ps1"
-                Set-Content -LiteralPath $Path -Value $Text.Replace($Find, $Logger) -Encoding Ascii
+                # The child has no mocks, so define global functions over the commands that find the desktop account, which then find nothing, and over those that change the computer, which throw
+                $Fakes = @(@("Get-CimInstance", "Invoke-CimMethod") | ForEach-Object { "Function global:" + $_ + " { }" })
+                $Fakes += @(@("Unblock-File", "Set-Acl", "Move-Item", "Copy-Item", "Start-Process", "Mount-DiskImage", "Dismount-DiskImage", "Export-WindowsImage") | ForEach-Object { "Function global:" + $_ + " { throw 'OZO TEST GUARD: refused " + $_ + "' }" })
+                If ($Text.IndexOf("`n# MAIN") -lt 0) { throw "The script no longer marks its main part as the tests expect; update the test copy." }
+                Set-Content -LiteralPath $Path -Value $Text.Replace($Find, $Logger).Replace("`n# MAIN", ("`n" + ($Fakes -join "`r`n") + "`r`n# MAIN")) -Encoding Ascii
                 # The lab folder doesn't exist, so a child that carries on can't build anything
                 $Missing = Join-Path -Path $TestDrive -ChildPath "no-lab"
                 $Process = New-Object -TypeName System.Diagnostics.Process
@@ -1912,8 +2160,10 @@ Describe "ozo-lab-customize-isos" {
                 $Process.StartInfo.CreateNoWindow = $true
                 $Process.StartInfo.RedirectStandardOutput = $true
                 $Process.StartInfo.RedirectStandardError = $true
-                # An ISO in the real Downloads folder would be skipped, and change the exit code
-                $Process.StartInfo.EnvironmentVariables["USERPROFILE"] = [String]$TestDrive
+                # Use an empty Downloads folder; an ISO in the real one would be skipped, which unblocks it and changes the exit code
+                $ChildProfile = Join-Path -Path $TestDrive -ChildPath "child"
+                $null = [System.IO.Directory]::CreateDirectory((Join-Path -Path $ChildProfile -ChildPath "Downloads"))
+                $Process.StartInfo.EnvironmentVariables["USERPROFILE"] = $ChildProfile
                 $null = $Process.Start()
                 $Errors = $Process.StandardError.ReadToEndAsync()
                 $Output = $Process.StandardOutput.ReadToEnd()
@@ -2062,7 +2312,7 @@ Describe "ozo-lab-customize-isos" {
             Mock -CommandName Move-Item -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { "$LiteralPath" -like "*\sources\install.wim" }
             $global:LASTEXITCODE = -1
             & $script:ScriptUnderTest -AD
-            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Failed to move " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging\sources\install.wim") + " to " + (Join-Path -Path $Root -ChildPath "ozo-lab\WIM\Windows Client")))
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Failed to move " + (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging\sources\install.wim") + " to " + (Join-Path -Path $Root -ChildPath "ozo-lab\WIM\Windows Client") + " with error ") + ".*Injected failure")
             Get-LogText | Should -Not -Match "results: Success"
             Should -Invoke -CommandName Export-WindowsImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\oscdimg.exe" }

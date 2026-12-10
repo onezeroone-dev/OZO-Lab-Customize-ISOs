@@ -5,15 +5,18 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Environment and commands
 
-- **Unit tests** (unelevated), from the repo root: `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`. **Verified** 2026-12-05: 14/14 on PowerShell 7.6.10 and 5.1, exit 0 (Pshelly, rerun by the consultant); 29/29 on both after the step 4 changes (D6 and the new write-up URLs; the consultant and Lawra reran it); 35/35 on both, exit 0, after Pshelly added the SourceIndex and failure-path tests from Contesta's audit (2026-12-05); 38/38 on both, exit 0, after the unblock fix (an unblock failure after the move gets its own message; a rerun unblocks the ISO it finds in Downloads before skipping it, and an unblock failure there is reported with exit 1). The three new regression tests fail on HEAD (proven by mutant, 2026-12-05). 39/39 on both, exit 0, after `Test-Path` (oscdimg, source ISO, build folder) and the ISO `Move-Item` switched to `-LiteralPath`; a test host whose root ends in ` [1]` fails on the old code (mutant, 2026-12-05). `Copy-Item -Path <drive>:\*` keeps `-Path` on purpose (the wildcard is the point; the root is a drive letter). The general `-LiteralPath` and `Start-Process` facts are in `~/Git/Orchestrator/claude/knowledge/powershell-pitfalls.md` (moved 2026-12-05). The runner now writes a warning naming each skipped test and its reason; skips don't change the exit code. Lint: `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1`, 0 findings. Contesta's final official run (2026-12-05) was **green and sound**, 39/39 on both editions. After D8 (mount in `Mount`, 2026-12-07): **50/50 on 7.6.10 and 5.1, exit 0**; PSSA 0 (Pshelly). The 11 new Mount tests fail on the pre-D8 script (new suite run against `HEAD`'s script: 39 passed, 11 failed, exit 11). Contesta hasn't audited them yet. After Contesta's 2026-12-08 gap (Pshelly, 2026-12-08): still **98/98 on 7 and 5.1, exit 0; PSSA 0**. The two-accounts refusal test now uses SIDs that translate on any machine (the current user and `S-1-5-18`), computes the expected names with `SecurityIdentifier.Translate([NTAccount])` (locale-safe), asserts each name differs from its SID, and pins `"<NameA> (<SidA>) and <NameB> (<SidB>). The script can't tell…"` whole. Mutants "SID in place of the name" (survived the old test, 98/0) and "no translation" (the old refusal test passed) now fail it. The lab-folder warning test no longer pins English "NT AUTHORITY\Authenticated Users"; it translates `S-1-5-11` the same way. Contesta hasn't audited them yet.
-- Superseded lint result, kept for history (use the command with the settings file above): `Invoke-ScriptAnalyzer -Path .\ozo-ad-lab-customize-isos.ps1` without settings. On 2026-12-04: 8 Information-level `PSAvoidTrailingWhitespace`, nothing at Warning or Error. **Verified** (PSScriptAnalyzer 1.25.0, PowerShell 7.6.10). Weak evidence: class method bodies get little analysis. **Inferred**.
-- The script parses without errors. **Verified** (2026-12-04, PowerShell parser).
-- Local tooling: Pester 6.2.0, PSScriptAnalyzer 1.25.0, OZO 1.7.0 (2026-12-04), OZOLogger 1.2.1 (2026-12-10). **Verified**.
-- A real run needs elevation, the ADK's `oscdimg.exe`, both evaluation ISOs (about 10 GB together) and tens of GB of free space. **Inferred** from the code.
+- **Unit tests** (unelevated), from the repo root: `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`. The runner warns about each skipped test; skips don't change the exit code. Latest result in [STATUS.md](STATUS.md), audits in [LOG.md](LOG.md).
+- **Lint:** `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1`; 0 findings. Weak evidence: class method bodies get little analysis (**Inferred**).
+- **Live tests** (elevated, need the ADK): `Invoke-Pester -Path .\Tests\Live -Output Detailed` (5.1: `Import-Module Pester -MinimumVersion 5.5.0` first). They build a tiny ISO in `TestDrive`, mount it at a folder through the script's own methods, and simulate a stale mount point. Unelevated they skip with a reason. **Not yet run elevated.**
+- **The suite doesn't test the documentation, but it does depend on some comments and help text:** the `.VERSION`, `.GUID`, `.AUTHOR` and `.COPYRIGHT` lines; no trailing whitespace; and the comments `# MAIN`, `# Determine if the lab folder was given; resolve it to a full path first` and `# oscdimg succeeded;`. No comment may come between `$Patch.Apply`, `$Target.Flush` and `$Target.Dispose`. Run the suite after changing the script's comments. (Commela, 2026-12-10, **Verified** by reading the tests.)
+- **PowerShell facts** (`-LiteralPath`, `Start-Process` and others): `~/Git/Orchestrator/claude/knowledge/powershell-pitfalls.md`.
+- **Test data that works on any machine:** SIDs that translate everywhere (the current account's and `S-1-5-18`), with the expected names worked out by `SecurityIdentifier.Translate`, so no test pins an English name.
+- Local tooling: Pester 6.2.0, PSScriptAnalyzer 1.25.0, OZOLogger 1.2.1 (2026-12-10). **Verified**.
+- A real run needs elevation, the ADK's `oscdimg.exe` (Windows ISOs only), the four installer ISOs and, for all four custom ISOs, about 30 GB of free space. The space is **Inferred** from the code and the ISOs' sizes: 5.4, 5.8, 1.0 and 0.8 GB finished, with a Windows ISO's staging copy, exported image and new ISO on the drive at once, and both `install.wim` files left in `WIM\`.
 
 ## Linux ISOs and the rename (Pshelly, 2026-12-09; read before the older entries below)
 
-Older entries below use the old script name, `-OZOADLabDir` and pre-rename line numbers.
+Entries dated before 2026-12-09 say `Builds\Client` and `Builds\Server`, now `Builds\Windows Client` and `Builds\Windows Server` (D13).
 
 - **Classes:** `OzoISOBase` (shared: staging, link checks, existing-ISO check, saving), `OzoISO` (Windows) and `OzoLinuxISO` inherit it; `OzoISOPatch` patches any `Stream`; `OzoPublicKey` is bytes in, lines and fingerprints out. The pins, menus and paths are one table, `[OzoLinuxISO]::GetDefinitions()`.
 - **Both real ISOs, patched through `OzoISOPatch` unelevated (Verified):** byte-identical on 7 and 5.1, 5.8-9.7 s each with checks; mounted in WSL with Rock Ridge, Joliet and plain ISO 9660, only the menu and the repointed file differ; `cpio` lists `ks.cfg` / `preseed.cfg`, same bytes as OZO-Lab's. With no key: AlmaLinux SHA-256 `9648e03b...7b882`, Debian `c74dc452...8e1a1` (they change with the build files).
@@ -27,18 +30,30 @@ Older entries below use the old script name, `-OZOADLabDir` and pre-rename line 
 
 - **Tests:** most tests run a copy of the script that moves ISOs with `Move-Item`, so it can be mocked; the real `[System.IO.File]::Move` calls are tested in `LinuxClasses.Tests.ps1` ("Moving an ISO"), with real folders and junctions. `network.ps1` is a copy that takes fixed drives for network drives, because a network drive can't be faked.
 - **What the tests can't show:** whether `Flush($true)` reached the disk. The calls are checked in the script's text.
-- **The download warning (F4) shows once:** the skip unblocks the ISO, which removes the mark, so the next run has nothing to warn about.
+- **The download warning (F4) shows once:** the skip unblocks the ISO, which removes the mark, so the next run has nothing to warn about. Accepted (D16).
+
+## -WhatIf and the desktop account (Pshelly, 2026-12-10)
+
+- `GetDesktopSids` passes `-WhatIf:$false -Confirm:$false` to `Invoke-CimMethod`, or `-WhatIf` would report the elevated account's *Downloads*. It is the only read in the script that supports ShouldProcess; every cmdlet that changes something runs behind `ShouldProcess` (**Verified**: every command's parameters listed on 7). `ForEach-Object` supports it too, but not with a script block.
+- With two desktop accounts, `-WhatIf` now refuses and exits 1, as a real run does.
+- **Testing it:** a mock body sees the script's `$WhatIfPreference`, and `$PesterBoundParameters.WhatIf` is `$false` when the call turns it off, so a mock can return nothing under `-WhatIf` as the real command does (**Verified**, Pester 6.2, 7 and 5.1).
+
+## The tests can't reach the real Downloads (Pshelly, 2026-12-10)
+
+- A mutant of Contesta's once unblocked real ISOs, through the child-process tests. Three safeguards now; keep them:
+  - Every copy of the script that `CustomizeISOs.Tests.ps1` runs throws `OZO TEST GUARD` before it uses a Downloads folder outside the TestDrive (`$Env:OZOTestRoot`, which child processes inherit; without it the copy always throws).
+  - The child process has an empty Downloads folder in the TestDrive, and global functions over the CIM commands (find nothing) and the commands that change the computer (throw).
+  - `LinuxClasses.Tests.ps1`, where nothing is mocked, loads a copy without the script's main part.
+- **The fake desktop:** `Add-FakeExplorer` and `Add-FakeProfile` fill lists that the CIM mocks read. The mocks throw on any request but the script's exact three, which the script takes as "account unknown", so only a test that expects a desktop account notices.
+- **A junction whose target is gone:** `Test-Path` returns true for it, with `-PathType Container` too, on 7 and 5.1 (**Verified**). A symbolic link: not tried (needs elevation).
 
 ## Architecture and key facts
-
-- Version 1.0.1 (`PSScriptInfo` and CHANGELOG agree). `#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.7.0"},OZOLogger -Version 5.1 -RunAsAdministrator`. The only script in the family with `#Requires -Version`. **Verified**.
-- One parameter, `-OZOADLabDir` (default `$Env:SystemDrive\ozo-ad-lab`). `[CmdletBinding(SupportsShouldProcess = $true)]`. **Verified**.
-- `Main` builds two `OzoISO` objects; each constructor runs the pipeline: validate, `Mount-DiskImage`, copy contents into `Builds\<Client|Server>`, `Dismount-DiskImage`, move `sources\install.wim` to `WIM\<Windows Client|Windows Server>`, `Export-WindowsImage` one index back (client index 1, server index 2), `oscdimg.exe -u2 -udfver102 -t -l<label> -b<efisys.bin> <build dir> <output>`, move the ISO to `%USERPROFILE%\Downloads` and `Unblock-File` it. Results are only logged via OZOLogger; nothing is output and the exit code is always 0. **Verified** (lines 36-287).
-- An ISO is skipped if the customised ISO already exists in Downloads only, and since D6 (2026-12-05) a skipped ISO doesn't change the exit code, so a rerun after a successful run exits 0. A skip in Downloads first calls `Unblock-File` (harmless on an unblocked file; checked on 7 and 5.1); if that fails, the ISO isn't marked skipped, the failure is logged and the run exits 1. A skip records "Skipped, because <path> already exists…" and sets `$Skipped` (`ozo-ad-lab-customize-isos.ps1:178-192; unblock in `UnblockISO`, :389-404`); exit 1 only for an ISO that was neither built nor skipped (`:129-130`). **Superseded by D15 (2026-12-10):** an ISO found only in the lab's `ISO\` folder is no longer skipped; the run saves it in Downloads, or leaves it, says why and exits 1. One in both places is left alone, exit 1. **Verified** (unit tests, Pshelly).
-- Output names `OZO-AD-Lab-Windows-Client.iso` and `OZO-AD-Lab-Windows-Server.iso` in Downloads are the defaults consumed by OZO-AD-Lab-Create-VMs and checked by OZO-AD-Lab-Implement-Installation-Prerequisites. **Verified** (cross-reading).
-- Server index 2 is assumed to be the edition the answer file expects (the OZO-AD-Lab repo has a catalog for `Windows Server 2025 SERVERSTANDARD`). **Inferred**; confirm in M1.
-
-- **Live tests** (elevated, need the ADK): `Invoke-Pester -Path .\Tests\Live -Output Detailed` (5.1: `Import-Module Pester -MinimumVersion 5.5.0` first). They build a tiny ISO in `TestDrive`, mount it at a folder through the script's own methods, and simulate a stale mount point. Unelevated they skip with a reason (1 passed, 2 skipped on 7 and 5.1, 2026-12-07). **Not yet run elevated.**
+- Version 1.0.0, not yet released (`PSScriptInfo` and CHANGELOG agree). It replaces `ozo-ad-lab-customize-isos`, whose 1.0.1 is on the Gallery (D12). **Verified**.
+- Parameters: `-LabPath` (aliases `OZOLabDir` and `OZOADLabDir`), `-AD`, `-Linux`, `-PublicKeyPath`, `-WhatIf`, `-Confirm`. **Verified**.
+- `Main` builds up to four objects, two `OzoISO` and two `OzoLinuxISO`. Each constructor runs its whole pipeline, and `Main` logs the results through OZOLogger and sets the exit code, 0 or 1. The README's "What the script does" has the steps. **Verified**.
+- The ISO names in Downloads (`OZO-AD-Lab-Windows-Client.iso`, `OZO-AD-Lab-Windows-Server.iso`, `OZO-Linux-Lab-AlmaLinux.iso`, `OZO-Linux-Lab-Debian.iso`) are the defaults that OZO-Lab-Create-VMs uses and OZO-Lab-Implement-Prerequisites checks for. **Verified** (cross-reading, 2026-12-10).
+- An ISO that already exists: D6 (skip), D15 (in the lab's `ISO\`), D16 (the downloaded-ISO warning) and D17 (a folder). A skip goes by the file's name alone; nothing checks its content.
+- Server index 2 is assumed to be the edition the answer file expects (the OZO-Lab repo has a catalog for `Windows Server 2025 SERVERSTANDARD`). **Inferred**.
 
 ## Mounting ISOs at a folder (D8)
 
@@ -48,27 +63,22 @@ Older entries below use the old script name, `-OZOADLabDir` and pre-rename line 
 - A mount point whose image is gone (after a reboot or a dismount without `/D`) stays a dangling reparse point; `TestEntry` reads its attributes with `[System.IO.File]::GetAttributes` so it isn't followed, and `mountvol /D` removes it. **Inferred**; the second Live test checks it.
 - Copying from the mount point uses `Get-ChildItem -LiteralPath | Copy-Item -LiteralPath`, because the lab path can contain `[` or `]`; the old `Copy-Item -Path X:\*` was safe only because the root was a drive letter.
 
-## Pitfalls and fixes
+## Pitfalls
 
-- **`-WhatIf`:** before 1.1.0, `SupportsShouldProcess` was declared but `ShouldProcess` was never called. Since 2026-12-05 `ShouldProcess` gates each ISO, and a test covers it. With `-Confirm`, the inner cmdlets still prompt one by one (unchanged behaviour). **Verified** by the unit suite only.
-- **`oscdimg` failure reported as success:** `Start-Process -Wait` (line 260) doesn't throw on a non-zero exit code, and the exit code isn't read. Fix: `-PassThru` and check `.ExitCode`. **Verified** (reading; documented `Start-Process` behaviour).
-- **Paths with spaces break `oscdimg`:** the argument string on line 260 doesn't quote `$esbp`, `$cibd` or `$ciop`, so `-OZOADLabDir "C:\My Lab"` would fail. **Inferred**.
-- **Partial-failure leftovers:** if a step after the copy fails, the build folder keeps the copied ISO contents and `install.wim` may sit in `WIM\`. A re-run then exports into an existing `install.wim`, and `Export-WindowsImage` appends rather than replaces. **Hypothesis**.
-- If `Mount-DiskImage` succeeds but `Get-Volume` fails (line 176), the ISO stays mounted. **Verified** (reading).
-- Unused value: the `$sourceIndex` property is never set. `CustomISOMountDir` is used since D8 (2026-12-07). **Verified** (reading).
+The 1.0.x pitfalls that used to be here (oscdimg's exit code, unquoted paths, leftovers in `Builds`, ISOs left mounted, `-WhatIf`) are all fixed; the git history has them.
 
-## Developed expertise
-
-- None yet beyond the observations above.
+- **`-Confirm`** also makes the inner cmdlets prompt one by one. **Inferred** (unit suite only).
+- **`-WhatIf` doesn't look for existing ISOs:** it names every ISO asked for, even one a real run would skip. **Verified** (reading).
+- **Answering No to one of those prompts counts as success:** the cmdlet does nothing and raises no error (**Verified** for `Move-Item` in a class method, 7 and 5.1).
+- **The "would append" check in `ExportImage` is a safety net; keep it.** Normally the ISO's `install.wim` overwrites one in the staging copy and is then moved away, but after a No to `Move-Item`'s prompt it is still there. **Inferred** from the entry above.
 
 ## Hypotheses to test
 
-- DISM cmdlets (`Export-WindowsImage`) and `Mount-DiskImage` behave the same under PowerShell 7; the script only claims 5.1. **Hypothesis**.
+- `Export-WindowsImage` and `Mount-DiskImage` behave the same under PowerShell 7 as under 5.1. **Hypothesis**; `Mount-DiskImage -NoDriveLetter` does (above).
 
-## Staging (D9, built 2026-12-07 in worktree `operator-access`)
+## Staging (D9, built 2026-12-07)
 
 - **`mountvol /D` on a junction:** unelevated it prints "Access is denied." and exits 1, leaving the junction and its target untouched (Pshelly, scratch test, 2026-12-07, **Verified**). Elevated behaviour **unconfirmed**; the Live test `removes only the junction, never its target` checks that the target survives and prints what mountvol did.
 - **Test doubles:** a filtered `Get-Acl` mock has no fallback in Pester 6, so a default `Get-Acl` mock reads the real ACL through .NET (a module-qualified `Get-Acl` inside the mock recursed and hung the run). The fail-closed `Invoke-CimMethod` mock removes the `InputObject` type, because the first mock fixes parameter types. Staging creation is swapped in the test copy for `Get-OZOTestStagingSecurity`, which records the requested ACL. **Verified**.
-- Against `HEAD`'s script the new suite fails whole (the test copy throws when the staging-creation call is missing), so it proves "fails on old code" only bluntly. **Verified** 2026-12-07.
-- A same-volume `Move-Item` keeps a file's existing ACEs instead of inheriting the new folder's. Since D11 the script relies on that: the ISO's protected ACL is set in `ISO\` and survives the move (`InheritAccess` removed). **Inferred** (documented NTFS behaviour).
-- **D11 tests:** the hard-link test makes the fake oscdimg write the ISO, applies `Set-Acl` for real through .NET (`Set-OZOTestFileAcl`), and its `Move-Item` mock swaps the moved ISO for a hard link to a victim file; the victim's SDDL must not change (old script: it did). Junction tests use real junctions in the TestDrive; the test helpers move folders with `[System.IO.Directory]::Move`, because `Move-Item` is mocked in the whole Describe. The fake explorer.exe needs `ExecutablePath`, and `GetOwnerSid` returns its `OwnerSid`. The `GetOtherWriters` mask (0x500D0156) is checked one bit at a time via SDDL ACEs (10 write bits warn, 8 read bits don't). **Verified** 2026-12-07: 97/97 on 7.6.10 and 5.1, exit 0; PSSA 0.
+- A same-volume move keeps a file's existing ACEs instead of inheriting the new folder's. Since D11 the script relies on that: the ISO's protected ACL is set in `ISO\` and survives the move (`InheritAccess` removed). **Inferred** (documented NTFS behaviour).
+- **D11 tests:** the hard-link test makes the fake oscdimg write the ISO, applies `Set-Acl` for real through .NET (`Set-OZOTestFileAcl`), and its move mock swaps the moved ISO for a hard link to a victim file; the victim's SDDL must not change (old script: it did). Junction tests use real junctions in the TestDrive; the test helpers move folders with `[System.IO.Directory]::Move`, because `Move-Item` is mocked in the whole Describe. The fake explorer.exe needs `ExecutablePath`, and `GetOwnerSid` returns its `OwnerSid`. The `GetOtherWriters` mask (0x500D0156) is checked one bit at a time via SDDL ACEs (10 write bits warn, 8 read bits don't). **Verified** 2026-12-07: 97/97 on 7.6.10 and 5.1, exit 0; PSSA 0.

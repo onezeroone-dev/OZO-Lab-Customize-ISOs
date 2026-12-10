@@ -8,12 +8,13 @@ key for root. On 2026-12-10 Pshelly built kept ISOs (D15), the ignored-key
 warning, exit 1 for an escaping exception, relative `-LabPath`, and the
 OZOLogger 1.2.1 pin. PaulBlart then reviewed it: nothing critical or high,
 and the human decided every finding (D16); the fixes are
-built. Part of the OZO Lab rework:
+built. Then D17 (a folder with an ISO's name is an error) and the `-WhatIf`
+desktop-account fix. Commela's full documentation pass followed
+(README, help, comments, these files). Part of the OZO Lab rework:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/`.
 
-**Tests:** 336/336 on 7 and 5.1, PSSA 0 (2026-12-10, Pshelly). Contesta's
-official runs on 2026-12-10 were green and sound, at 322 and then 336.
-Commands in
+**Tests:** 367/367 on 7 and 5.1, exit 0, PSSA 0: Contesta's official run,
+2026-12-10, **green and sound**, with the real Downloads safe. Commands in
 [KNOWLEDGE.md](KNOWLEDGE.md), mutants in [LOG.md](LOG.md).
 
 ## Blocker
@@ -22,32 +23,25 @@ None.
 
 ## Next steps
 
-Small jobs, one at a time, each to a fresh copy (the global `CLAUDE.md`).
+Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 
-1. **The human** answers the open questions below.
-2. When the pinned ISOs next change, add tests for mutants P11 and P12
+1. When the pinned ISOs next change, add tests for mutants P11 and P12
    ([LOG.md](LOG.md)).
-3. **First install on Hyper-V. Ask the human before any ISO is booted.** Then
+2. **First install on Hyper-V. Ask the human before any ISO is booted.** Then
    Linny's checks: both ISOs eject, boot order, Secure Boot, the refusal
    message on console 9 in VMConnect, 80-column menu.
-4. **Linny** updates the Debian hands-off plan for the opt-in relay and
-   PaulBlart's findings (at the plan's end), and builds both hands-off plans.
-5. **Commela's full pass,** including comments in the five classes, older
-   README passages that assume only Windows ISOs, README `:145` (an ISO already
-   in *Downloads* isn't verified), and stale KNOWLEDGE entries. No console
-   fingerprint-check advice.
-6. **Lawra, before release:** handing customized Linux ISOs to others; the
+3. **Linny** builds both hands-off plans.
+4. **Lawra, before release:** handing customized Linux ISOs to others; the
    README's Trademarks section names neither AlmaLinux, Debian nor Linux.
 
 Smaller, older:
 
 - **The human:** `icacls "$HOME\Downloads\OZO-AD-Lab-Windows-Server.iso"`
   shows the operator, Administrators and SYSTEM, none `(I)`.
-- **Pshelly, low:** a fixed well-known SID, `$PesterBoundParameters`, and a
-  test that a hidden child reparse point is refused
-  (`Tests\Unit\CustomizeISOs.Tests.ps1`).
 - **Elevated Live set** (`Invoke-Pester -Path .\Tests\Live -Output Detailed`).
-- **At release:** CHANGELOG dates, *Downloads* italic, `merge-release`.
+- **`TestEntry`'s comment** (in `OzoISOBase`): left as it is until an elevated
+  check of what `Test-Path` does with a mount point whose image is gone.
+- **At release:** CHANGELOG dates, `merge-release`.
 
 ## Done but unverified
 
@@ -56,15 +50,16 @@ Smaller, older:
 - A real elevated run of the script, kept ISOs included; the Live set.
 - A key of the right shape with wrong bytes passes the customizer; the
   installers' `ssh-keygen` may refuse it.
+- The README's "about 30 GB of free space": worked out, not measured.
 
 ## Open questions
 
-For the human; nothing has been changed.
+For the human (2026-12-10); nothing has been changed.
 
-- **F4 warns only once:** the skip unblocks the ISO, which removes the mark.
-  The consultant recommends leaving it.
-- **A folder or junction named like the ISO,** already in *Downloads*, counts
-  as an existing ISO: "Skipped", exit 0 (from reading). The consultant
-  recommends an error.
-- **`-LabPath` that's a local link to a network share** still passes (F5 from
-  reading). The consultant recommends accepting it, like F3.
+- **D16 F2's race is worse than recorded** (PaulBlart, inferred, not tested): the
+  ISO gets the operator's Full Control (D11) before the move and keeps it, so a
+  won race leaves a file in an administrator-only folder that the operator can
+  rewrite. Low, perhaps Medium where the operator is a standard user. Give the
+  operator read only, or re-accept?
+- **`-Confirm`:** inner commands prompt too, and No counts as success
+  (KNOWLEDGE.md, Pitfalls). Prompt only once per ISO (recommended)?

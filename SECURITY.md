@@ -17,6 +17,6 @@ The ISOs this script builds are for a disposable test lab. Some of what they do 
 - **The custom ISOs erase the first disk without asking,** the Linux ones after a 60-second countdown. Boot them only in the lab VMs, never on a physical computer.
 - **The lab's passwords are published on purpose,** and the ISOs carry them. Use the lab only on an isolated, disposable network: never connect its switch to your LAN or expose it with port forwarding, and never reuse these passwords or the lab VMs for anything real.
 - **Lab VMs can reach your local network through NAT,** with the host's IP address, so treat them as untrusted, and don't rely on the host's address to protect anything on your LAN.
-- **Windows Firewall is off and Remote Desktop is on** in the VMs the ISOs install.
+- **Windows Firewall is off and Remote Desktop is on** in both Active Directory lab VMs.
 
 A way around one of these safeguards is still worth reporting: for example, a script run that changes or deletes a file it didn't create.

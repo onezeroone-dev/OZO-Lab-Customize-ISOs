@@ -10,5 +10,6 @@
 |2026-Dec-09|1.0.0|Fixed from the earlier script: a failed `oscdimg` run is reported, paths with spaces or brackets work, a relative lab folder path starts from PowerShell's current location, an ISO is never moved into a folder that has its name, and a run that fails no longer leaves an unfinished ISO that the next run skips.|
 |2026-Dec-10|1.0.0|Added: a finished ISO that can't be saved in the *Downloads* folder is kept in the lab's `ISO` folder, and the next run saves it without building it again.|
 |2026-Dec-10|1.0.0|Added: a warning when an ISO that already exists in the *Downloads* folder is marked as downloaded from the internet or another computer, because the script didn't build or check it.|
+|2026-Dec-10|1.0.0|Changed from the earlier script: a folder in the *Downloads* folder with an ISO's name is a failure, instead of being taken for an ISO that already exists.|
 |2026-Dec-09|1.0.0|Security: `Builds` is only read, through a staging folder that only administrators can change, and junctions and symbolic links are refused. The ISOs are saved in the *Downloads* folder of the account signed in to the desktop, with their own permissions. A lab folder on the network is refused.|
 |2026-Dec-09|1.0.0|Requires the OZOLogger 1.2.1 module, and no longer the OZO module.|

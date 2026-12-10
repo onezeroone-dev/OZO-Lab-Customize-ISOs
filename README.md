@@ -15,12 +15,12 @@ For the Linux lab:
 
 It replaces `ozo-ad-lab-customize-isos`, which built only the Windows ISOs. To build only those, use `-AD`.
 
-Each ISO carries the lab's answer file and any build scripts, so the VM it boots installs and configures itself without anyone at the keyboard. The [OZO Lab series](https://onezeroone.dev/ozo-lab-part-i-introduction/) explains the lab step by step; this script automates [Part II: Customize the Installer ISOs](https://onezeroone.dev/ozo-lab-part-ii-customize-the-installer-isos/).
+Each ISO carries the lab's answer file and any build scripts, so the VM it boots installs and configures itself with nobody at the keyboard, apart from one key press to start each Windows VM. The [OZO Lab series](https://onezeroone.dev/ozo-lab-part-i-introduction/) explains the lab step by step; this script automates [Part II: Customize the Installer ISOs](https://onezeroone.dev/ozo-lab-part-ii-customize-the-installer-isos/).
 
 ### Where this script fits
 Building the lab has two roles, which can be different people on different computers:
 
-- **The customization operator** builds the custom ISOs once. This script is that person's last step.
+- **The customization operator** builds the custom ISOs once. Running this script is the last step.
 - **The installation operator** takes the ISOs and builds the lab VMs from them. Any number of people can start there.
 
 So the customization operator:
@@ -32,16 +32,15 @@ So the customization operator:
 The installation operator then runs `ozo-lab-implement-prerequisites -Installation` and `ozo-lab-create-vms`, and starts the VMs.
 
 ## Prerequisites
-- A Windows computer prepared with `ozo-lab-implement-prerequisites -Customization`, as described in [OZO Lab Part II: Customization Prerequisites](https://onezeroone.dev/ozo-lab-part-ii-customization-prerequisites/). That gives you:
-  - the Windows ADK Deployment Tools, which include `oscdimg.exe`;
+- A Windows computer prepared with [ozo-lab-implement-prerequisites](https://github.com/onezeroone-dev/OZO-Lab-Implement-Prerequisites) `-Customization`, as described in [OZO Lab Part II: Customization Prerequisites](https://onezeroone.dev/ozo-lab-part-ii-customization-prerequisites/). That gives you:
   - the lab folder, `C:\ozo-lab`, with the OZO Lab release in it and an empty `Mount` folder that only administrators can open;
-  - the Windows evaluation ISOs, `microsoft-windows-client-evaluation.iso` and `microsoft-windows-server-evaluation.iso`, in its `ISO` folder;
-  - the Linux installer ISOs, `almalinux.iso` (AlmaLinux 10.3, the boot ISO) and `debian.iso` (Debian 13.8.0, the netinst ISO), in the same folder. The script customizes exactly these versions, and checks their SHA-256 hashes.
+  - for the Windows ISOs, the Windows ADK Deployment Tools, which include `oscdimg.exe`, and the Windows evaluation ISOs, `microsoft-windows-client-evaluation.iso` and `microsoft-windows-server-evaluation.iso`, in the lab folder's `ISO` folder;
+  - for the Linux ISOs, the Linux installer ISOs, `almalinux.iso` (AlmaLinux 10.3, the boot ISO) and `debian.iso` (Debian 13.8.0, the netinst ISO), in the same `ISO` folder. The script customizes exactly these versions, and checks their SHA-256 hashes.
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
 - The [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
-- Space on the drive with the lab folder for a copy of each evaluation ISO's contents and the two new ISOs: several gigabytes.
+- About 30 GB of free space on the drive with the lab folder, to build all four ISOs. The finished ISOs take about 13 GB in your *Downloads* folder.
 
-A lab folder from an earlier version of the lab, `C:\ozo-ad-lab`, still works: if `C:\ozo-lab` doesn't exist, the script uses it.
+A lab folder from an earlier version of the lab, `C:\ozo-ad-lab`, still works for the Windows ISOs: if `C:\ozo-lab` doesn't exist, the script uses it. It doesn't have the files for the Linux ISOs, so add `-AD`.
 
 ## Installation
 This script is published to the [PowerShell Gallery](https://learn.microsoft.com/powershell/gallery/overview). In an Administrator PowerShell session, run:
@@ -70,7 +69,7 @@ ozo-lab-customize-isos
 |`AD`|Builds the two Windows ISOs for the Active Directory lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`Linux`|Builds the AlmaLinux and Debian ISOs for the Linux lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
-|`WhatIf`|Shows which ISOs the script would build, without building anything.|Off|
+|`WhatIf`|Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.|Off|
 |`Confirm`|Prompts you for confirmation before building each ISO.|Off|
 
 ## Examples
@@ -88,84 +87,120 @@ ozo-lab-customize-isos -LabPath "D:\ozo-lab"
 
 This command builds all four custom ISOs from the lab folder `D:\ozo-lab`.
 
-### Example 3: See what would be built
+### Example 3: Build only the Windows ISOs
 ```powershell
-ozo-lab-customize-isos -WhatIf
+ozo-lab-customize-isos -AD
 ```
 
-This command shows which ISOs the script would build, without building anything.
+This command builds only the two Windows ISOs, for the Active Directory lab.
 
-### Example 4: Build only one lab's ISOs
+### Example 4: Build only the Linux ISOs, with an SSH key
 ```powershell
 ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub"
 ```
 
 This command builds only the two Linux ISOs, and adds your SSH public key to them.
 
-## What the script does
-### The Linux ISOs
-For each Linux ISO, AlmaLinux first and then Debian, the script:
+### Example 5: See what would be built
+```powershell
+ozo-lab-customize-isos -WhatIf
+```
 
-1. copies the build folder (`Builds\AlmaLinux` or `Builds\Debian` in the lab folder) into a staging folder, as for the Windows ISOs, and checks that the kickstart or preseed file in it isn't empty and has Linux line endings and no byte-order mark. It ignores any other file there, with a warning;
-2. copies the installer ISO into the staging folder, and checks that it is exactly the expected version;
-3. adds the kickstart or preseed file to the copy, replaces its boot menu and checks that nothing else changed;
-4. saves the ISO in the same way as a Windows ISO.
+This command shows which ISOs the script would build, without building anything.
+
+## What the script does
+The script builds the Windows ISOs first (client, then server), and then the Linux ISOs (AlmaLinux, then Debian). If one can't be built, it goes on to the next.
+
+### The Windows ISOs
+For each Windows ISO, the script:
+
+1. checks that `oscdimg.exe`, the evaluation ISO, the build folder (`Builds\Windows Client` or `Builds\Windows Server` in the lab folder) and the lab's `Mount` folder exist, and that the custom ISO doesn't (see [ISOs that already exist](#isos-that-already-exist));
+2. copies the build folder, with the lab's answer file (`Autounattend.xml`) and the `OZO AD Lab` folder of build scripts, into a new staging folder that only administrators can change (for example `Mount\OZO-AD-Lab-Windows-Client.staging`);
+3. mounts the evaluation ISO without a drive letter, at a folder in `Mount` named after it (for example `C:\ozo-lab\Mount\microsoft-windows-client-evaluation`), and copies its contents into the staging folder; on a name clash, the ISO's file wins;
+4. removes that mount point and its folder, and dismounts the evaluation ISO;
+5. moves the Windows image, `install.wim`, to the lab's `WIM` folder, and puts back only the Windows edition that the lab uses: index 1 of the client evaluation ISO and index 2 of the server evaluation ISO;
+6. creates the custom ISO with `oscdimg.exe`, in `Mount`, and moves it to the lab's `ISO` folder when it is finished;
+7. saves it in your *Downloads* folder (see [Where the ISOs are saved](#where-the-isos-are-saved));
+8. removes the staging folder, and an unfinished ISO, also after a failure.
+
+### The Linux ISOs
+For each Linux ISO, the script:
+
+1. checks that the installer ISO, the build folder (`Builds\AlmaLinux` or `Builds\Debian` in the lab folder) and the lab's `Mount` folder exist, and that the custom ISO doesn't (see [ISOs that already exist](#isos-that-already-exist));
+2. copies the build folder into a new staging folder, as for a Windows ISO;
+3. checks that the copy has the kickstart file (AlmaLinux) or preseed file (Debian), which tells the installer what to do, and that it isn't empty and has Linux line endings and no byte-order mark. It ignores any other file there, with a warning;
+4. copies the installer ISO into the staging folder, and checks that it is exactly the expected version;
+5. adds the kickstart or preseed file to that copy, replaces its boot menu, and checks that nothing else changed;
+6. moves the finished ISO to the lab's `ISO` folder, saves it in your *Downloads* folder and removes the staging folder, as for a Windows ISO.
 
 This needs no other tool. A VM that starts from the ISO shows a menu with one entry, and installs after 60 seconds, or at once if you press Enter. The VM must use UEFI, as Hyper-V's Generation 2 VMs do.
 
 ### Add an SSH key to the Linux ISOs
 With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key for `root`. Whoever holds the private key controls every VM built from those ISOs, so don't hand them out.
 
-- Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA. The comments in it aren't kept.
+- Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept.
 - If the file can't be used, the script builds nothing, not even the Windows ISOs, and exits with `1`.
 - If a Linux ISO already exists, the script doesn't build it, names the file to delete and exits with `1`.
 - The first time, sign in with `ssh -t`, because `root` must choose a new password.
 - To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again.
 - With `-AD` only, the parameter is ignored, and the script says so.
 
-### The Windows ISOs
-For each Windows ISO, client first and then server, the script:
+### Where the ISOs are saved
+The ISOs go to the *Downloads* folder of the account signed in to the desktop, which may not be the elevated account running the script. This page calls it your *Downloads* folder.
 
-1. checks that `oscdimg.exe`, the evaluation ISO, the build folder (`Builds\Windows Client` or `Builds\Windows Server` in the lab folder) and the lab's `Mount` folder exist, and that the custom ISO doesn't exist yet, in your *Downloads* folder or in the lab's `ISO` folder;
-2. copies the build folder, with the lab's answer file (`Autounattend.xml`) and the `OZO AD Lab` folder of build scripts, into a new staging folder that only administrators can change (`Mount\OZO-AD-Lab-Windows-Client.staging`), with `robocopy`, without following junctions or symbolic links; it never writes, moves or deletes anything in the build folder, which the operator can edit without elevating;
-3. mounts the evaluation ISO without a drive letter, at a folder in `Mount` named after it (for example `C:\ozo-lab\Mount\microsoft-windows-client-evaluation`), and copies its contents into the staging folder; on a name clash, the ISO's file wins;
-4. removes that mount point and its folder, and dismounts the evaluation ISO;
-5. keeps only the Windows edition that the lab uses: index 1 of the client evaluation ISO and index 2 of the server evaluation ISO;
-6. creates the custom ISO with `oscdimg.exe`, in `Mount`, and moves it to the lab's `ISO` folder when it is finished;
-7. unblocks the custom ISO and, while it is still in the lab's `ISO` folder, gives it its own permissions: full control for the account signed in to the desktop, Administrators and SYSTEM, with nothing inherited;
-8. moves the custom ISO to that account's *Downloads* folder, which may not be the *Downloads* folder of the elevated account running the script;
-9. removes the staging folder, and an unfinished ISO, also after a failure.
+The script finds that account from the one that File Explorer runs as; only Windows' own `explorer.exe`, in the Windows folder, counts. If File Explorer runs as more than one account in this session, the script can't tell whose *Downloads* folder to use, so it builds nothing, names the accounts and exits with `1`. Close the File Explorer windows of every account but yours, or sign out and back in, and run the script again.
 
-### Safeguards and exit codes
+While a finished ISO is still in the lab's `ISO` folder, the script unblocks it and gives it its own permissions: full control for the account signed in to the desktop, Administrators and SYSTEM, with nothing inherited. Then it moves the ISO, and never changes its permissions after that. It refuses to save the ISO if the *Downloads* folder, or any folder above it, is a junction or symbolic link.
 
-The staging folder is in `Mount`, so it's on the same drive as the lab and moving the WIM and the ISO out of it is quick. It needs no more space than earlier versions, which copied the evaluation ISO into the build folder and left it there. The operator can change the build folders, and could even replace one with a junction, so the script refuses a build folder that is, or holds, a junction or symbolic link, and checks the staging copy for them again. A staging folder left by an interrupted run is removed first. The script never changes the custom ISO's permissions after the move, and it refuses to save the ISO if the *Downloads* folder, or any folder above it, is a junction or symbolic link. If accounts other than administrators and the operator can change the lab folder, as they can an older `C:\ozo-ad-lab`, the script warns, but still builds.
+### ISOs that already exist
+Before it builds an ISO, the script looks for one with the same name:
 
-The script finds the account signed in to the desktop from the account that File Explorer runs as; only Windows' own `explorer.exe`, in the Windows folder, counts. If File Explorer runs as more than one account in this session, the script can't tell whose *Downloads* folder to use, so it builds nothing, names the accounts and exits with `1`. Close the File Explorer windows of every account but yours, or sign out and back in, and run the script again.
+- **A file in your *Downloads* folder:** the script unblocks it, skips it and says so. It doesn't check what is in the file, so an old, incomplete or different file with that name is skipped too. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it; use it only if you trust where it came from. If it can't be unblocked, the script says so and exits with `1`.
+- **A folder in your *Downloads* folder,** or a junction or symbolic link to one: that ISO isn't built or saved, and the script says so and exits with `1`. Move, rename or delete the folder or link, and run the script again.
+- **An ISO in the lab's `ISO` folder:** an earlier run built it but couldn't save it, so the script saves it now; see [If an ISO can't be saved](#if-an-iso-cant-be-saved).
 
-If the custom ISO is already in your *Downloads* folder, the script unblocks it, skips it and says so; if it can't be unblocked, the script reports the failure instead of skipping it. If Windows has marked that ISO as downloaded from the internet or another computer, the script warns that this run didn't build or check it; use it only if you trust where it came from. If any other check fails, that ISO isn't built, and the script says why. If a step fails, the script stops building that ISO and says which step failed. The mount point is always removed and the evaluation ISO always dismounted, even after a failure.
+With `-PublicKeyPath`, a Linux ISO that already exists in either place is an error; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).
 
-If a finished ISO can't be saved in your *Downloads* folder, it stays in the lab's `ISO` folder, and the script says where it is and why, and exits with `1`. Fix the problem and run the script again: it saves that ISO without building it again, so the ISO doesn't have any changes you made since. If you gave `-PublicKeyPath`, run it again without that parameter: the ISO already has your key, but a Linux ISO that doesn't exist yet would be built without it. The script leaves the ISO where it is if an ISO with the same name is already in your *Downloads* folder, which may be an incomplete copy, or if accounts other than administrators can change the lab folder or its `ISO` folder.
+To build an ISO again, move or delete it from your *Downloads* folder and from the lab's `ISO` folder first.
 
-The evaluation ISOs are mounted in `Mount` rather than to drive letters on purpose: a drive letter appears in File Explorer, and a window opened on it keeps the ISO in use, so it can't be dismounted. `Mount` keeps the lab folder's administrators-only permissions. If an earlier run was interrupted (for example by a restart), the script removes the mount point it left in `Mount`, and dismounts an evaluation ISO that is still mounted, before it mounts the ISO again; it says so in its messages. It refuses to use a folder in `Mount` that has files in it, and asks you to remove it. If `Mount` is missing, run `ozo-lab-implement-prerequisites -Customization` again, which creates it. The script never deletes a file it didn't create: if a Windows image (`sources\install.wim`) is left in the build folder from an earlier, interrupted run, the script stops rather than add to it, and asks you to remove it.
+### If an ISO can't be saved
+If a finished ISO can't be saved in your *Downloads* folder, it stays in the lab's `ISO` folder, and the script says where it is and why, and exits with `1`. Fix the problem and run the script again: it saves that ISO without building it again, so the ISO doesn't have any changes you made since.
 
+If you gave `-PublicKeyPath`, run it again without that parameter: the ISO already has your key, but a Linux ISO that doesn't exist yet would be built without it.
+
+The script leaves the ISO where it is if an ISO with the same name is already in your *Downloads* folder, which may be an incomplete copy. It also does so if accounts other than administrators can change the lab folder or its `ISO` folder.
+
+### Safeguards
+- **The build folders are only read.** The operator can edit them without elevating, and could even replace one with a junction. So the script refuses a build folder that is, or holds, a junction or symbolic link, copies it with `robocopy` without following any, and checks the copy for them again. It never writes, moves or deletes anything in a build folder.
+- **Only administrators can change the staging folder.** It is in `Mount`, on the same drive as the lab, so moving files out of it is quick. A staging folder left by an interrupted run is removed first.
+- **The lab folder should be closed to other accounts.** If accounts other than administrators and the operator can change it, as they can an older `C:\ozo-ad-lab`, the script warns, but still builds.
+- **The evaluation ISOs never get a drive letter.** A drive letter appears in File Explorer, and a window opened on it keeps the ISO in use, so it can't be dismounted. `Mount` also keeps the lab folder's administrators-only permissions.
+- **The script cleans up after itself.** It removes the mount point and dismounts the evaluation ISO even after a failure. If an earlier run was interrupted (for example by a restart), it removes the mount point that run left, and dismounts an evaluation ISO that is still mounted; it says so in its messages.
+- **It doesn't delete files it didn't create in `Mount`.** If the folder for a mount point has files in it, the script refuses to use it, and asks you to remove it. If `Mount` itself is missing, run `ozo-lab-implement-prerequisites -Customization` again, which creates it.
+
+If a check or a step fails, the script stops building that ISO and says why.
+
+### Exit codes
 The script writes its messages through OZOLogger, and ends with one of these exit codes:
 
 |Exit code|Meaning|
 |---------|-------|
-|`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, or when you decline every confirmation, nothing is built and the exit code is `0`.|
-|`1`|At least one ISO that didn't exist yet couldn't be built, a finished one couldn't be saved in your *Downloads* folder, an existing one there couldn't be unblocked, the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used, or an unexpected error stopped the script. The messages say why.|
+|`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, or when you decline every confirmation, nothing is built and the exit code is also `0`, unless the script stops before it gets that far.|
+|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used; File Explorer runs as more than one account; an unexpected error stopped the script.|
 
-Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`. To build an ISO again, move or delete it from your *Downloads* folder and from the lab's `ISO` folder first.
+Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`.
 
 ## Hand over the custom ISOs
-When the script finishes, your *Downloads* folder holds:
+When the script finishes, your *Downloads* folder holds the ISOs you asked for:
 
 - `OZO-AD-Lab-Windows-Client.iso`
 - `OZO-AD-Lab-Windows-Server.iso`
 - `OZO-Linux-Lab-AlmaLinux.iso`
 - `OZO-Linux-Lab-Debian.iso`
 
-These files are the hand-over. Give them to whoever installs the lab, or keep them if you'll install it yourself. The installation operator needs nothing else from you: not the ADK, not the lab folder and not the installer ISOs. They put the ISOs in their own *Downloads* folder and continue with [OZO Lab Part III: Installation Prerequisites](https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/).
+These files are the hand-over. Give them to whoever installs the lab, or keep them if you'll install it yourself. Don't hand out Linux ISOs built with `-PublicKeyPath`: your key controls every VM built from them.
+
+The installation operator needs nothing else from you: not the ADK, not the lab folder and not the installer ISOs. They put the ISOs in their own *Downloads* folder and continue with [OZO Lab Part III: Installation Prerequisites](https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/).
 
 Three things to tell them:
 
@@ -216,4 +251,4 @@ Active Directory, Hyper-V, PowerShell, Windows and Windows Server are trademarks
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.
 
-This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code and tests), PaulBlart (security review), Dinny (operator-experience review), Commela (comments and documentation), Lawra (licensing review) and Contesta (test audit). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
+This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code and tests), PaulBlart (security review), Linny (Linux installer research and planning), Dinny (operator-experience review), Commela (comments and documentation), Lawra (licensing review) and Contesta (test audit). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.

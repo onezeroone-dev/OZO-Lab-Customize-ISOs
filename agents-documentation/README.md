@@ -3,7 +3,7 @@
 **Seeded on 2026-12-09 from OZO-AD-Lab-Customize-ISOs (D12),** and renamed the
 same day.
 
-A single interactive PowerShell script, `ozo-lab-customize-isos.ps1`, to be published to the PowerShell Gallery. It builds two Linux installer ISOs (`OZO-Linux-Lab-AlmaLinux.iso`, `OZO-Linux-Lab-Debian.iso`) by patching the distributions' own, and two Windows ones. It turns the Microsoft Windows 11 Enterprise and Windows Server 2025 evaluation ISOs into two customised, unattended-install ISOs (`OZO-AD-Lab-Windows-Client.iso`, `OZO-AD-Lab-Windows-Server.iso`) by copying each ISO's contents into the OZO-AD-Lab `Builds\Windows Client` or `Builds\Windows Server` folder (which holds the answer file and build scripts), exporting a single edition from `install.wim`, and rebuilding the ISO with the ADK's `oscdimg.exe`. It automates Part II ("Customize the Installer ISOs") of the One Zero One AD Lab write-up.
+A single interactive PowerShell script, `ozo-lab-customize-isos.ps1`, to be published to the PowerShell Gallery. It builds two Linux installer ISOs (`OZO-Linux-Lab-AlmaLinux.iso`, `OZO-Linux-Lab-Debian.iso`) by patching the distributions' own, and two Windows ones (`OZO-AD-Lab-Windows-Client.iso`, `OZO-AD-Lab-Windows-Server.iso`). For each Windows ISO it copies the build folder (`Builds\Windows Client` or `Builds\Windows Server`, with the answer file and build scripts) and the evaluation ISO's contents into a staging folder, keeps a single edition of `install.wim`, and builds the ISO with the ADK's `oscdimg.exe`. It automates Part II ("Customize the Installer ISOs") of the OZO Lab series.
 
 These files carry project state between sessions. They're written for an
 agent, but they're readable by the operator. They're maintained by the
@@ -26,8 +26,8 @@ Approved plans are kept in [plans/](plans/), named
 - [../README.md](../README.md): user-facing description, parameters and examples.
 - [../CHANGELOG.md](../CHANGELOG.md): release history (version 1.0.0, not yet released).
 - [../ozo-lab-customize-isos.ps1](../ozo-lab-customize-isos.ps1): the script, with comment-based help and `PSScriptInfo`.
-- Sibling repos (all in `~/Git/Orchestrator/`): OZO-AD-Lab (the `Builds/` content baked into the ISOs), OZO-AD-Lab-Implement-Customization-Prerequisites (the previous step), OZO-AD-Lab-Implement-Installation-Prerequisites, OZO-AD-Lab-Create-VMs, OZO-AD-Lab-Install-VMs.
-- Lab notes shared across projects: `~/Git/Orchestrator/claude/labs/ozo-ad-lab.md`.
+- Sibling repos (all in `~/Git/Orchestrator/`): OZO-Lab (the `Builds/` content that goes into the ISOs), OZO-Lab-Implement-Prerequisites (the previous step, and the installation operator's first), OZO-Lab-Create-VMs (which uses the ISOs), OZO-AD-Lab-Install-VMs.
+- Lab notes shared across projects: `ozo-ad-lab.md` and `ozo-linux-lab.md` in `~/Git/Orchestrator/claude/labs/`.
 
 ## Contributors
 
@@ -36,11 +36,11 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): onboarding setup and coordination
-- Pshelly: PowerShell expert; onboarding plan; code review; C:\ozo-lab default, safety fixes and Pester suite; rerun skip (D6) (2026-12-05); Mount folder mounts, D8 (2026-12-07)
+- Pshelly: PowerShell expert; onboarding plan; code review; C:\ozo-lab default, safety fixes and Pester suite; rerun skip (D6) (2026-12-05); Mount folder mounts, D8 (2026-12-07); the Linux ISOs and SSH keys, kept ISOs (D15), the D16 and D17 fixes and their tests (2026-12-09 and 2026-12-10)
 - PaulBlart: security review; SECURITY.md review (2026-12-05); operator access design, D9 (2026-12-07)
 - Dinny: operator-experience review, no-prompt boot proposal (2026-12-05)
-- Commela: documentation and comment review; README, CHANGELOG 1.1.0, help and comments (2026-12-05)
+- Commela: documentation and comment review; README, CHANGELOG 1.1.0, help and comments (2026-12-05); full documentation pass over the Linux additions (2026-12-10)
 - Lawra: licensing review; `.NOTES` licence text, terms wording and SECURITY.md (2026-12-05)
-- Contesta: confirmed there were no tests; audited the new suite with mutation proofs, green and sound (2026-12-05)
+- Contesta: confirmed there were no tests; audited the new suite with mutation proofs, green and sound (2026-12-05); audits of the Linux classes, D17, `-WhatIf` and the desktop-account lookup (2026-12-10)
 - PaulBlart (2026-12-10): security review of the Linux ISOs, keys and kept ISOs (D16)
-- Linny (2026-12-09): Linux ISO research and the three plans; Pshelly and PaulBlart reviewed them
+- Linny (2026-12-09): Linux ISO research and the three plans; Pshelly and PaulBlart reviewed them; the Debian hands-off plan updated (2026-12-10)

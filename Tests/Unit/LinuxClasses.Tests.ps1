@@ -1,10 +1,13 @@
 # Unit tests of the classes OzoISOBase, OzoISOPatch, OzoPublicKey and OzoLinuxISO on their own; the tests of whole runs of the script are in CustomizeISOs.Tests.ps1
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
-    # Load the classes from a copy of the script without its #Requires lines
+    # Load the classes from a copy of the script without its #Requires lines and its main part, so nothing, not even a mutant of the script, can start a real run here, where nothing is mocked
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $Copy = Join-Path -Path $TestDrive -ChildPath "ozo-lab-customize-isos.ps1"
-    Set-Content -LiteralPath $Copy -Value ((Get-Content -LiteralPath $script:ScriptPath -Raw) -replace '(?m)^#Requires .*\r?$', '') -Encoding Ascii
+    $Text = Get-Content -LiteralPath $script:ScriptPath -Raw
+    $Main = $Text.IndexOf("`n# MAIN")
+    If ($Main -lt 0) { throw "The script no longer marks its main part as the tests expect; update the test copy." }
+    Set-Content -LiteralPath $Copy -Value ($Text.Substring(0, $Main) -replace '(?m)^#Requires .*\r?$', '') -Encoding Ascii
     . $Copy
     # New-TestStream function; returns an expandable stream that holds an image
     Function New-TestStream {
@@ -71,6 +74,22 @@ Describe "OzoISOBase" {
             If ($Case -in @("a folder", "a junction")) { @([System.IO.Directory]::GetFileSystemEntries($script:To)).Count | Should -Be 0 }
             # Remove a junction, so Pester's clean-up never follows it
             If (([System.IO.File]::GetAttributes($script:To) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { [System.IO.Directory]::Delete($script:To) }
+        }
+    }
+    Describe "A folder with an ISO's name" {
+        It "says that <Case> isn't in the way" -ForEach @(@{ Case = "a file"; Exists = $true }, @{ Case = "nothing" ; Exists = $false }) {
+            $Path = Join-Path -Path $TestDrive -ChildPath ("name " + [Guid]::NewGuid().Guid.Substring(0, 8) + " [1].iso")
+            If ($Exists -eq $true) { [System.IO.File]::WriteAllText($Path, "iso") }
+            $ISO = [OzoISOBase]::new()
+            $ISO.TestISOName($Path) | Should -BeTrue
+            $ISO.Messages.Count | Should -Be 0
+        }
+        It "refuses, and says why, when it can't check the name" {
+            $ISO = [OzoISOBase]::new()
+            # A null character makes the check itself fail, on both editions
+            $ISO.TestISOName("C:\lab`0.iso") | Should -BeFalse
+            $ISO.Messages.Count | Should -Be 1
+            $ISO.Messages[0] | Should -Match "^Failed to check C:.*lab.*with error ."
         }
     }
     Describe "Writing an ISO to the disk" {

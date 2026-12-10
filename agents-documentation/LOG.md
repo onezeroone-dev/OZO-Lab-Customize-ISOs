@@ -2,6 +2,67 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (handoff)
+
+- Agents: the consultant, Pshelly, Contesta, Linny, Commela, PaulBlart.
+- The human's answers built, audited and documented (entries below). PaulBlart also checked SECURITY.md. New questions are in the global STATUS.md.
+
+## 2026-12-10 (Contesta: Pshelly's small fixes green and sound)
+
+- Agents: the consultant, Contesta. Audited only what changed since 365.
+- Official run: 367/367 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0. The real Downloads was the same before and after.
+- 18 mutants, the whole suite each, on 7 and on 5.1, temp copies: all killed on both, each by the test meant for it.
+- `TestSidFormat`: T6 (survived before) an apostrophe allowed anywhere, T6b at the end, T6c any one character at the end.
+- `CopyISO`: C1 no error (the old code), C2 "with error" and nothing after it, C3 the folder not named in "is empty", C4 an empty volume not noticed, C5 failure returned as success. `MoveWIM`: M1 no error (the old code), M2 as C2, M3 the paths swapped, M4 as C5, M5 the error silenced.
+- Test guard (mutated in the tests): V1 the old condition, V2 no "\" after the TestDrive, V3 never throws, V4 `-And` for `-Or`, V5 the folder not named.
+
+## 2026-12-10 (Pshelly: Commela's four small findings)
+
+- Agents: the consultant, Pshelly.
+- `CopyISO` and `MoveWIM` messages now end " with error ..."; `OzoISO`'s unused `Proceed`, `Validates` and `sourceIndex` removed; `ExportImage`'s append check kept, with a comment saying when it can fire (a No under `-Confirm`).
+- The test guard always throws without `OZOTestRoot`, UNC paths too. One new test, three extended; all four fail on the old code.
+- 367/367 on 7 and 5.1, exit 0, PSSA 0.
+
+## 2026-12-10 (Commela: full documentation pass)
+
+- Agents: the consultant, Commela.
+- README: "What the script does" reordered (Windows, then Linux) and its long safeguards section split up; two passages that assumed only Windows ISOs fixed (prerequisites, older lab folders); says an ISO already in *Downloads* is skipped by name, unchecked. Removed a false claim: that an `install.wim` left in a build folder stops the build (the ISO's overwrites it in staging).
+- Script: about 85 comments added or reworded, help extended; code tokens identical before and after (parser comparison), except the help and comments. SECURITY.md: Windows Firewall and Remote Desktop are named as the AD VMs' only.
+- KNOWLEDGE, agents README, PLAN and SOURCES cleared of entries about 1.0.x. 366/366 on 7 and 5.1, exit 0.
+
+## 2026-12-10 (Contesta: desktop-account tests green and sound)
+
+- Agents: the consultant, Contesta.
+- Official run: 365/365 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0. The guards hold: the real Downloads (names, sizes, times, ACLs, streams) was the same before and after, and the mutants also ran with a throwaway `%USERPROFILE%`.
+- 57 mutants on 7, the whole suite each, temp copies: 50 killed, 7 survived. All 18 earlier ones now die, on 5.1 too: H16 H17 H17b H18 H18b H18c H20 H20b H20c H21-H24 H26-H29 H32.
+- Wrong queries, which the strict fakes' throws hide: all die. Q1 profile filter unquoted, Q2 wrong profile class, Q3 wrong process class, Q4 session 0, Q4b OR for AND, Q5 the running account's profile, plus H26-H28. Q6 no `-WhatIf:$false`, Q7 no `-Confirm:$false`.
+- Other kills: Q8 wrong explorer.exe folder, Q9 Desktop for Downloads, Q11 only ReturnValue 5 refused, Q12 SID unchecked, Q14 operator not set when unknown, Q16 warning logged as information, Q17 only the first owner kept, Q19 folder found but not used.
+- `TestSidFormat`, killed: T1 `$` for `\z`, T2 no `\A`, T3 no end, T4 `\Z`, T5 `(?m)^...$`, T7 `[^']+`, T8 always true, T9 always false, T12 only `S-1-5-21-`, T13 `[\w\s-]`, T14 `.+`, T15 `(?m)...$`. On 5.1 T1-T5, T15, Q6 and Q7 die too.
+- Guards: G1 and G5 (a Downloads outside the TestDrive), G2 (main run even when dot-sourced) stop at `OZO TEST GUARD`; G4 (the guard turned off in the tests) is killed by its own test.
+- Survived: T6 an apostrophe allowed in a SID, T10 no `S-1-` prefix, T11 `S-1-` alone (T6 is worth one more case, an owner `S-1-5-18'`; the other two are harmless). Equivalent: Q10 no `Count -eq 0`, Q13 `GetDownloadsDirectory`'s second SID check gone, Q15 no empty-path check, Q18 no null-owner check.
+
+## 2026-12-10 (desktop-account tests, and the real Downloads guarded)
+
+- Agents: the consultant, Pshelly.
+- 17 new tests. `TestSidFormat` now uses `\A...\z`, so a SID with a newline after it is refused; `TestISOName`'s comment corrected. Not audited yet.
+- 26 mutants, on 7, temp copies, only the Describes concerned: all killed. H16 H17 H17b H18 H18b H18c H20 H20b H20c H21 H22 H23 H24 H26 H27 H28 H29 H32 H33. New: S1-S3, `TestSidFormat` without `\z` (`$` instead), without `\A`, without an end; G1 the real profile folder for `%USERPROFILE%`; G2 main run even when dot-sourced; G3 H29 with the child's fake CIM commands gone; G4 (in the tests) the guard turned off. G1-G3 stopped at `OZO TEST GUARD`.
+- H29 survived once the child's real lookup was gone (that leak was all that killed it); a new test kills it. H18d and H31 (equivalent) and H19 (invalid) left alone.
+
+## 2026-12-10 (Contesta: D17 and -WhatIf sound, desktop-account gaps)
+
+- Agents: the consultant, Contesta.
+- Official run: 348/348 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0. The 12 new tests and the changed ones are sound.
+- 58 mutants, on 7: 39 killed, 19 survived. All 31 of D17's, `-WhatIf`'s and the hidden junctions' die (E01-E18, G01-G06); on 5.1 E06 (`Test-Path -PathType Container` for the attributes) survives, so no test shows the dangling-link reason given in `TestISOName`'s comment.
+- **Survived, all in the desktop-account lookup (older code):** H16 explorer.exe path compared case-sensitively (the real one is `Explorer.EXE`), H17 a foreign explorer.exe makes the account unknown, H17b it ends the search, H18 an unreadable owner skipped, H18b the owners found before it kept, H18c ReturnValue ignored, H20 Downloads needn't exist, H20b it may be a file, H20c `-Path` for `-LiteralPath`, H21 desktop account's name not translated, H22 two-account advice dropped, H23 lookup failure not caught, H24 owners found before a failure kept, H26 no SessionId in the process filter, H27 `GetOwner` for `GetOwnerSid`, H28 no name in the process filter, H32 profile query failure not caught; equivalent: H18d, H31.
+- Killed: H18e SID not checked before use, H25 null path trusted, H29 running account treated as another, H30 an account counted twice, H33 wrong profile filter, H34 one account named, H35 SID pattern unanchored, H36 any explorer.exe trusted. Invalid: H19.
+- H29 died only because the `-File` tests' child process does the **real** desktop lookup: it reached the real Downloads and called `Unblock-File` on the two Windows ISOs there (no mark on either afterwards; sizes and times unchanged).
+
+## 2026-12-10 (folders with an ISO's name, -WhatIf, small tests)
+
+- Agents: the consultant, Pshelly.
+- The human answered the last open questions (D16, D17). Built D17 and the `-WhatIf` desktop-account fix; 12 new tests, 348/348 on 7 and 5.1, PSSA 0. The tests now use well-known SIDs and `$PesterBoundParameters`.
+- Against the old script, 10 of the 12 fail, on both; the two hidden-junction tests fail without `-Force` in `FindReparsePoint` (that script was never wrong). 9 mutants, on 7, all killed.
+
 ## 2026-12-10 (Contesta's audit, and the tests she asked for)
 
 - Agents: the consultant, Contesta, Pshelly.

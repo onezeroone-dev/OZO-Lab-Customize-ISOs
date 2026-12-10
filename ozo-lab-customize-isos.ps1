@@ -22,7 +22,7 @@
     .SYNOPSIS
     Builds the custom installer ISOs for the One Zero One Active Directory and Linux labs.
     .DESCRIPTION
-    The ozo-lab-customize-isos script builds four ISOs from the installer ISOs and the OZO Lab release in the lab folder, and saves them in your Downloads folder: OZO-AD-Lab-Windows-Client.iso and OZO-AD-Lab-Windows-Server.iso for the Active Directory lab, and OZO-Linux-Lab-AlmaLinux.iso and OZO-Linux-Lab-Debian.iso for the Linux lab. Use -AD or -Linux to build only one lab's ISOs. It is the customization operator's last step: hand the ISOs to whoever installs the lab, who runs ozo-lab-implement-prerequisites -Installation and then ozo-lab-create-vms. The ISOs erase the first disk of the computer that starts from them, so use them only in the lab VMs. Don't publish them. The Windows ISOs contain Microsoft's evaluation software, so hand them only to people building the lab for the same organisation as you.
+    The ozo-lab-customize-isos script builds four ISOs from the installer ISOs and the OZO Lab release in the lab folder, and saves them in your Downloads folder: OZO-AD-Lab-Windows-Client.iso and OZO-AD-Lab-Windows-Server.iso for the Active Directory lab, and OZO-Linux-Lab-AlmaLinux.iso and OZO-Linux-Lab-Debian.iso for the Linux lab. Use -AD or -Linux to build only one lab's ISOs. It is the customization operator's last step: hand the ISOs, except Linux ISOs built with your SSH key (-PublicKeyPath), to whoever installs the lab, who runs ozo-lab-implement-prerequisites -Installation and then ozo-lab-create-vms. The ISOs erase the first disk of the computer that starts from them, so use them only in the lab VMs. Don't publish them. The Windows ISOs contain Microsoft's evaluation software, so hand them only to people building the lab for the same organisation as you.
 
     Run ozo-lab-implement-prerequisites -Customization first; it installs the Windows ADK Deployment Tools, extracts the OZO Lab release to C:\ozo-lab and downloads the installer ISOs into its ISO folder.
 
@@ -32,11 +32,11 @@
 
     The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds.
 
-    The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
+    The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it. It is skipped by its name alone; the script doesn't check what is in it. If a folder there, or a link to one, has the ISO's name, the ISO is not built or saved. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
 
     A finished ISO that can't be saved in your Downloads folder is kept in the lab's ISO folder, and the script says where it is and why. The next run tries again to save it, without building it again, so it doesn't have any changes made since to the build folder. That run refuses if accounts other than administrators can change the lab folder or its ISO folder, or if your Downloads folder already has an ISO with that name.
 
-    The script writes its messages through OZOLogger. It exits with 0 when every ISO it was asked to build was built, was saved from an earlier run, or was skipped because it already existed, and 1 otherwise, including when an unexpected error stops it.
+    The script writes its messages through OZOLogger. It exits with 0 when every ISO it was asked to build was built, was saved from an earlier run, or was skipped because it already existed, and 1 otherwise, including when an unexpected error stops it. With -WhatIf, or when you decline every confirmation, nothing is built and the exit code is also 0, unless the script stops before it gets that far.
     .PARAMETER LabPath
     Specifies the lab folder that ozo-lab-implement-prerequisites -Customization creates. The aliases are OZOLabDir and OZOADLabDir. If you don't give it, the script uses $Env:SystemDrive\ozo-lab, or $Env:SystemDrive\ozo-ad-lab from earlier versions if only that folder exists. A folder you give is used exactly, without that fallback; a relative path starts from PowerShell's current location. It must be on this computer, not on the network.
     .PARAMETER AD
@@ -44,9 +44,9 @@
     .PARAMETER Linux
     Builds the AlmaLinux and Debian ISOs for the Linux lab. With neither -AD nor -Linux, or with both, the script builds all four ISOs.
     .PARAMETER PublicKeyPath
-    Specifies the full path of an SSH public key file, on this computer, to add to the Linux ISOs. The VMs installed from them then accept that key for root, so whoever holds the private key controls every one of them; don't hand those ISOs out. The file can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA; their comments aren't kept. If the file can't be used, no ISO is built, and the exit code is 1. If a Linux ISO already exists, it isn't built, and the script names the file to delete. To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again. With -AD only, this parameter is ignored, and the script says so.
+    Specifies the full path of an SSH public key file, on this computer, to add to the Linux ISOs. The VMs installed from them then accept that key for root, so whoever holds the private key controls every one of them; don't hand those ISOs out. The file can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better); their comments aren't kept. If the file can't be used, no ISO is built, and the exit code is 1. If a Linux ISO already exists, it isn't built, and the script names the file to delete. To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again. With -AD only, this parameter is ignored, and the script says so.
     .PARAMETER WhatIf
-    Shows which ISOs the script would build, without building anything.
+    Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.
     .PARAMETER Confirm
     Prompts you for confirmation before building each ISO.
     .EXAMPLE
@@ -73,7 +73,7 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-ii-customize-the-installer-isos/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOLogger 1.2.1 module and, for the Windows ISOs, the Windows ADK Deployment Tools. The Windows ISOs it builds contain Microsoft evaluation software, so Microsoft's licence terms for that software apply to them; don't publish them.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOLogger module, version 1.2.1 or later, and, for the Windows ISOs, the Windows ADK Deployment Tools. The Windows ISOs it builds contain Microsoft evaluation software, so Microsoft's licence terms for that software apply to them; don't publish them.
 
     Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
@@ -109,6 +109,7 @@ Class Main {
         [Boolean] $BuildLinux = ($Linux -eq $true -Or $AD -eq $false)
         # Determine if a public key file was given but no Linux ISO is to be built; say that it is ignored, without its path, which could be a pasted key
         If ($BuildLinux -eq $false -And $KeyBound -eq $true) {
+            # Only Windows ISOs are to be built; warn that the key is ignored
             $this.ozoLogger.Write("Ignoring -PublicKeyPath, because only the Windows ISOs are to be built, and they don't take an SSH key.","Warning")
         }
         # Determine if a public key file was given and Linux ISOs are to be built; read it once, before any ISO is started, so it can't be changed after it was checked
@@ -121,10 +122,12 @@ Class Main {
                 $PublicKey = [OzoPublicKey]::new([Main]::ReadKeyFile($KeyPath))
                 # Success; log the path, the fingerprints and any warnings
                 $this.ozoLogger.Write(("Using the public key file " + $KeyPath + ": " + ($PublicKey.Fingerprints -join ", ")),"Information")
+                # Iterate over the key file's warnings; log each one
                 ForEach ($Warning in $PublicKey.Warnings) { $this.ozoLogger.Write(("The public key file " + $KeyPath + ": " + $Warning),"Warning") }
             } Catch {
                 # Failure; show only a reason that this script wrote, because another error's text could hold the file's content
                 [String] $Reason = "it couldn't be read"
+                # Determine if the reason is one that this script wrote
                 If ($_.Exception -is [System.IO.InvalidDataException]) { $Reason = $_.Exception.Message }
                 # Determine if the path was resolved; an unresolved one could be a pasted key, so leave it out
                 [String] $KeyName = "The public key file given with -PublicKeyPath"
@@ -150,6 +153,7 @@ Class Main {
         [String] $OperatorSid = ""
         # Determine if one desktop account was found
         If ($DesktopSids.Count -eq 1) { $OperatorSid = $DesktopSids[0] }
+        # Set the Downloads folder to the running account's, unless another is found below
         $this.downloadsDirectory = (Join-Path -Path $Env:USERPROFILE -ChildPath "Downloads")
         # Determine if the desktop is signed in as another account than the one running the script
         If ([String]::IsNullOrEmpty($OperatorSid) -eq $false -And $OperatorSid -ne $CurrentSid) {
@@ -175,12 +179,16 @@ Class Main {
             [String] $Reason = ""
             # Determine if it is on the network, before anything touches it, or wasn't resolved, or leads to the network once resolved
             If ([Main]::TestNetworkPath($GivenPath) -eq $true) {
+                # Path is on the network; set the reason
                 $Reason = "it must be on this computer, not on the network"
             } Else {
+                # Path isn't on the network; resolve it
                 $LabPath = [Main]::ResolveFilePath($GivenPath,$Cmdlet)
                 If ([String]::IsNullOrEmpty($LabPath) -eq $true) {
+                    # Path wasn't resolved; set the reason
                     $Reason = "it isn't the path of a folder on a drive that exists"
                 } ElseIf ([Main]::TestNetworkPath($LabPath) -eq $true) {
+                    # Path leads to the network; set the reason
                     $Reason = "it must be on this computer, not on the network"
                 }
             }
@@ -245,8 +253,9 @@ Class Main {
                 $this.ozoLogger.Write("OZO-AD-Lab-Windows-Server results: not built, because -WhatIf was used or the confirmation was declined.","Information")
             }
         }
-        # Iterate over the Linux ISOs, if they are to be built
+        # Determine if the Linux ISOs are to be built
         If ($BuildLinux -eq $true) {
+            # Iterate over the Linux ISOs' definitions
             ForEach ($Definition in [OzoLinuxISO]::GetDefinitions()) {
                 # Determine if ShouldProcess confirms building this ISO
                 If ($Cmdlet.ShouldProcess(($Definition.Label + ".iso"),"Build custom ISO")) {
@@ -263,7 +272,7 @@ Class Main {
             # Iterate over the warnings
             ForEach ($Warning in $ozoISO.Warnings) { $this.ozoLogger.Write(($ozoISO.CustomIsoLabel + ": " + $Warning),"Warning") }
             [String] $Level = "Information"
-            # Determine if the ISO was neither built nor skipped because it already exists
+            # Determine if the ISO was neither built, saved nor skipped
             If ($ozoISO.Succeeded -eq $false -And $ozoISO.Skipped -eq $false) {
                 # ISO was not built; log its results as an error and set the exit code to 1
                 $Level = "Error"
@@ -278,7 +287,7 @@ Class Main {
     # METHODS: TestSidFormat static method
     static [Boolean] TestSidFormat([String]$Sid) {
         # Return whether the text is a SID made only of S-1- and digits and hyphens, so it is safe in a CIM filter
-        return ($Sid -match '^S-1-[0-9-]+$')
+        return ($Sid -match '\AS-1-[0-9-]+\z')
     }
     # METHODS: GetDesktopSids static method
     static [String[]] GetDesktopSids() {
@@ -289,13 +298,16 @@ Class Main {
             [String] $ExplorerPath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe")
             # Iterate over this session's explorer.exe processes; skip any that isn't Windows' own
             ForEach ($Explorer in @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='explorer.exe' AND SessionId=" + $SessionId) -ErrorAction Stop)) {
+                # Determine if it isn't Windows' own
                 If ([String]::IsNullOrEmpty([String]$Explorer.ExecutablePath) -eq $true -Or [String]::Equals([String]$Explorer.ExecutablePath,$ExplorerPath,[System.StringComparison]::OrdinalIgnoreCase) -eq $false) { continue }
-                $Owner = Invoke-CimMethod -InputObject $Explorer -MethodName GetOwnerSid -ErrorAction Stop
+                # Get the owner; Invoke-CimMethod obeys -WhatIf and -Confirm, so turn both off: this only reads, and -WhatIf must find the same desktop account as a real run
+                $Owner = Invoke-CimMethod -InputObject $Explorer -MethodName GetOwnerSid -WhatIf:$false -Confirm:$false -ErrorAction Stop
                 # Determine if the owner couldn't be read; then the desktop account is unknown
                 If ($null -eq $Owner -Or [Int32]$Owner.ReturnValue -ne 0 -Or [Main]::TestSidFormat([String]$Owner.Sid) -eq $false) {
+                    # Owner couldn't be read; return no account
                     return [String[]]@()
                 }
-                # Keep each owner once
+                # Determine if the owner isn't in the list yet; keep each one once
                 If ($Sids -notcontains [String]$Owner.Sid) { $Sids.Add([String]$Owner.Sid) }
             }
         } Catch {
@@ -314,6 +326,7 @@ Class Main {
                 # SID isn't well formed; return an empty string
                 return ""
             }
+            # Get the account's profile
             $UserProfile = @(Get-CimInstance -ClassName Win32_UserProfile -Filter ("SID='" + $Sid + "'") -ErrorAction Stop)
             # Determine if the profile wasn't found
             If ($UserProfile.Count -eq 0 -Or [String]::IsNullOrEmpty([String]$UserProfile[0].LocalPath) -eq $true) {
@@ -331,6 +344,7 @@ Class Main {
     static [String] GetAccountName([String]$Sid) {
         # Try to translate the SID to an account name
         Try {
+            # Success; return the account name
             return (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid).Translate([System.Security.Principal.NTAccount]).Value
         } Catch {
             # Failure; return the SID itself
@@ -341,15 +355,19 @@ Class Main {
     static [String[]] GetOtherWriters([String]$LabDir,[String]$OperatorSid) {
         # Set up the accounts found
         [System.Collections.Generic.List[String]] $Writers = @()
+        # Try to find them
         Try {
             # Determine if the lab folder is missing; validation reports it
             If ((Test-Path -LiteralPath $LabDir -PathType Container) -eq $false) {
+                # Lab folder is missing; return no account
                 return $Writers.ToArray()
             }
             # Iterate over the accounts that can change it, other than the operator; keep each account's name once
             ForEach ($Sid in [OzoISOBase]::GetWriterSids($LabDir)) {
+                # Determine if this account is the operator
                 If ($Sid -eq $OperatorSid) { continue }
                 [String] $Name = [Main]::GetAccountName($Sid)
+                # Determine if the name isn't in the list yet
                 If ($Writers -notcontains $Name) { $Writers.Add($Name) }
             }
         } Catch {
@@ -375,6 +393,7 @@ Class Main {
             # Failure, as when the drive doesn't exist; it isn't a file system path
             $null = $_
         }
+        # Path isn't a file system path; return an empty string
         return ""
     }
     # METHODS: TestNetworkPath static method
@@ -404,10 +423,12 @@ Class Main {
         # Read at most one byte more than a key file may have, so OzoPublicKey refuses a longer one
         [Byte[]] $Buffer = [System.Array]::CreateInstance([Byte],16385)
         [Int32] $Count = 0
+        # Open the file only to read it; another program may have it open
         $Stream = [System.IO.File]::Open($Path,[System.IO.FileMode]::Open,[System.IO.FileAccess]::Read,[System.IO.FileShare]::ReadWrite)
         # Try to read the file, and close it in Finally
         Try {
             [Int32] $Read = 0
+            # Iterate until the buffer is full or the file ends
             While ($Count -lt $Buffer.Length -And ($Read = $Stream.Read($Buffer,$Count,$Buffer.Length - $Count)) -gt 0) { $Count += $Read }
         } Finally {
             $Stream.Dispose()
@@ -419,6 +440,7 @@ Class Main {
     }
     # METHODS: ResolveBuildDir static method
     static [String] ResolveBuildDir([String]$BuildsDir,[String]$Name,[String]$EarlierName) {
+        # Set the folder's path, and its path under the earlier name
         [String] $BuildDir = Join-Path -Path $BuildsDir -ChildPath $Name
         [String] $EarlierDir = Join-Path -Path $BuildsDir -ChildPath $EarlierName
         # Determine if only the folder with the earlier name exists, as in a lab folder made by an earlier version of the lab
@@ -505,10 +527,14 @@ Class OzoISOBase {
     # METHODS: TestAdminOnlyAcl static method
     static [Boolean] TestAdminOnlyAcl([Object]$Acl) {
         # Return true when inheritance is blocked and only Administrators and SYSTEM have entries
+        # Determine if the folder can inherit permissions
         If ([Boolean]$Acl.AreAccessRulesProtected -eq $false) { return $false }
+        # Iterate over the entries
         ForEach ($Rule in @($Acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))) {
+            # Determine if the entry is for another account
             If (@("S-1-5-32-544","S-1-5-18") -notcontains $Rule.IdentityReference.Value) { return $false }
         }
+        # Return
         return $true
     }
     # METHODS: GetWriterSids static method
@@ -516,6 +542,7 @@ Class OzoISOBase {
         # Return the SID of each account other than Administrators and SYSTEM that a file or folder's permissions allow to change it, inherited entries included, because a folder from earlier versions inherits from the drive; throws if the permissions can't be read
         [System.Collections.Generic.List[String]] $Sids = @()
         $Acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+        # Iterate over the entries
         ForEach ($Rule in @($Acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))) {
             [String] $Sid = $Rule.IdentityReference.Value
             # Determine if the entry is a Deny entry, or for Administrators, SYSTEM, CREATOR OWNER (which only stands in for the creator of each new item) or OWNER RIGHTS (which limits an owner)
@@ -558,12 +585,34 @@ Class OzoISOBase {
         }
         # Determine if .NET Framework's CreateDirectory accepts an ACL (Windows PowerShell 5.1); .NET 6 and later moved that to FileSystemAclExtensions (PowerShell 7)
         If ($null -ne [System.IO.Directory].GetMethod("CreateDirectory",[Type[]]@([String],[System.Security.AccessControl.DirectorySecurity]))) {
+            # .NET Framework; create the folder with its ACL
             $null = [System.IO.Directory]::CreateDirectory($Path,$Security)
         } Else {
             # .NET 6 or later; look the type up by name, because .NET Framework doesn't have it and a class resolves type literals when the script is parsed
             $Extensions = "System.IO.FileSystemAclExtensions" -as [Type]
             $null = $Extensions::Create((New-Object -TypeName System.IO.DirectoryInfo -ArgumentList $Path),$Security)
         }
+    }
+    # METHODS: TestISOName method
+    Hidden [Boolean] TestISOName($MovePath) {
+        # Return false, and record why, when a folder, or a junction or symbolic link to one, has the ISO's name in the Downloads folder; it isn't an ISO, and the ISO can't be saved there; its own attributes are read without following it, so it doesn't matter where a link leads, or whether its target still exists
+        Try {
+            # Determine if there is nothing with that name, or it isn't a folder
+            If ([OzoISOBase]::TestEntry($MovePath) -eq $false -Or ([System.IO.File]::GetAttributes($MovePath) -band [System.IO.FileAttributes]::Directory) -eq 0) { return $true }
+            # Determine if the folder is a link
+            If ([OzoISOBase]::TestReparsePoint($MovePath) -eq $true) {
+                # Folder is a link; record it
+                $this.Messages.Add(("Not built or saved, because " + $MovePath + " is a junction or symbolic link to a folder, not an ISO; rename or delete the link and run this script again"))
+            } Else {
+                # Folder isn't a link; record it
+                $this.Messages.Add(("Not built or saved, because " + $MovePath + " is a folder, not an ISO; move, rename or delete the folder and run this script again"))
+            }
+        } Catch {
+            # Failure; record it
+            $this.Messages.Add(("Failed to check " + $MovePath + " with error " + $_))
+        }
+        # Folder has the ISO's name, or the check failed; return false
+        return $false
     }
     # METHODS: TestExistingISO method
     Hidden [Boolean] TestExistingISO($MovePath,$OutputPath,$OperatorSid) {
@@ -654,6 +703,7 @@ Class OzoISOBase {
             ForEach ($Folder in @((Split-Path -Path $BuildDir -Parent),$BuildDir)) {
                 If ([OzoISOBase]::TestReparsePoint($Folder) -eq $true) { $Link = $Folder; break }
             }
+            # Determine if neither is one; search the build folder
             If ([String]::IsNullOrEmpty($Link) -eq $true) { $Link = [OzoISOBase]::FindReparsePoint($BuildDir) }
         } Catch {
             # Failure; record it
@@ -688,6 +738,7 @@ Class OzoISOBase {
             If ([OzoISOBase]::TestEntry($StagingDir) -eq $true) {
                 # Determine if it is, or holds, a junction or symbolic link; this script never creates one, so leave it alone rather than delete through it elevated (keep this check; Implement-Prerequisites D22)
                 If ([OzoISOBase]::TestReparsePoint($StagingDir) -eq $true -Or [String]::IsNullOrEmpty([OzoISOBase]::FindReparsePoint($StagingDir)) -eq $false) {
+                    # Staging folder is, or holds, a link; record it
                     $this.Messages.Add(($StagingDir + " is, or holds, a junction or symbolic link, which this script never creates; remove it and run this script again"))
                     return $false
                 }
@@ -700,6 +751,7 @@ Class OzoISOBase {
             $this.StagingCreated = $true
             # Determine if the folder isn't admin-only; then another account changed it first
             If ([OzoISOBase]::TestAdminOnlyAcl((Get-Acl -LiteralPath $StagingDir -ErrorAction Stop)) -eq $false) {
+                # Folder isn't admin-only; throw
                 throw "it isn't restricted to administrators"
             }
         } Catch {
@@ -717,12 +769,14 @@ Class OzoISOBase {
             $Process = Start-Process -Wait -NoNewWindow -PassThru -FilePath $this.roboCopyExePath -ArgumentList ("""" + $BuildDir.TrimEnd("\") + """ """ + $StagingDir.TrimEnd("\") + """ /E /XJ /SL /R:0 /W:0 /NP /NJH /NJS /NFL /NDL") -ErrorAction Stop
             # Determine if robocopy failed; exit codes 0 to 7 are success, 8 and above mean some files weren't copied
             If ($Process.ExitCode -ge 8) {
+                # robocopy failed; record it
                 $this.Messages.Add(("robocopy exited with " + $Process.ExitCode + " while copying " + $BuildDir + " to " + $StagingDir))
                 return $false
             }
             # Determine if the copy holds a junction or symbolic link, which the operator or another account could have put in Builds after it was checked; load-bearing, because /SL copies a symbolic link as a link (Implement-Prerequisites D22)
             [String] $Link = [OzoISOBase]::FindReparsePoint($StagingDir)
             If ([String]::IsNullOrEmpty($Link) -eq $false) {
+                # Link found; record it
                 $this.Messages.Add(($Link + " is a junction or symbolic link (a reparse point) copied from " + $BuildDir + "; remove the link and run this script again"))
                 return $false
             }
@@ -740,6 +794,7 @@ Class OzoISOBase {
         Try {
             # Determine if it is still there and ordinary
             If ([OzoISOBase]::TestEntry($StagingDir) -eq $true -And [OzoISOBase]::TestReparsePoint($StagingDir) -eq $false) {
+                # Folder is there and ordinary; remove it
                 Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction Stop
             }
             $this.StagingCreated = $false
@@ -794,6 +849,7 @@ Class OzoISOBase {
     Hidden [Boolean] MoveISO($CustomISOOutputPath,$CustomISOMovePath,$OperatorSid) {
         # Determine if the ISO doesn't move: unblock it and give it its final permissions while it is still in the lab's ISO folder, which only administrators can change, then move it; nothing is ever set by path after the move, because the operator can change Downloads and could put a link there (PaulBlart F1). Leave out both when an earlier run already did them, because the operator can change the ISO since then. Each method records its own failure
         If (($this.Prepared -eq $false -And ($this.UnblockISO($CustomISOOutputPath,"before moving it to your Downloads folder","run this script again") -eq $false -Or $this.SecureISO($CustomISOOutputPath,$OperatorSid) -eq $false)) -Or $this.TestDownloadsFolder($CustomISOMovePath) -eq $false) {
+            # ISO can't be moved safely; return false
             return $false
         }
         # Try to move the ISO to the Downloads folder; the move fails if a file, folder or link with the ISO's name appeared there (Move-Item would move the ISO into a folder or junction; PaulBlart F1), and a move on one volume keeps the permissions just set
@@ -817,6 +873,7 @@ Class OzoISOBase {
             ForEach ($Sid in @(@($OperatorSid,"S-1-5-32-544","S-1-5-18") | Where-Object { [String]::IsNullOrEmpty($_) -eq $false } | Select-Object -Unique)) {
                 $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid),"FullControl","Allow"))
             }
+            # Set the permissions
             Set-Acl -LiteralPath $Path -AclObject $Security -ErrorAction Stop
         } Catch {
             # Failure; record it
@@ -835,9 +892,11 @@ Class OzoISOBase {
             While ($null -ne $Folder) {
                 # Determine if this folder exists and is a reparse point
                 If ([OzoISOBase]::TestEntry($Folder.FullName) -eq $true -And [OzoISOBase]::TestReparsePoint($Folder.FullName) -eq $true) {
+                    # Folder is a link; record it
                     $this.Messages.Add(($Folder.FullName + " is a junction or symbolic link (a reparse point), so the ISO isn't saved in " + (Split-Path -Path $MovePath -Parent) + "; make it an ordinary folder and run this script again"))
                     return $false
                 }
+                # Folder isn't a link; go up to the one above it
                 $Folder = $Folder.Parent
             }
         } Catch {
@@ -872,10 +931,6 @@ Class OzoISO : OzoISOBase {
     # PROPERTIES: Booleans
     [Boolean] $Mounted = $false
     [Boolean] $MountPointAdded = $false
-    [Boolean] $Proceed = $true
-    [Boolean] $Validates = $true
-    # PROPERTIES: Int16s
-    [Int16] $sourceIndex = $null
     # PROPERTIES: Strings
     [String] $mountVolExePath = $null
     # METHODS: Constructor method
@@ -888,6 +943,8 @@ Class OzoISO : OzoISOBase {
         [String] $MountPointPath = (Join-Path -Path $CustomISOMountDir -ChildPath ([System.IO.Path]::GetFileNameWithoutExtension($SourceISOPath)))
         # Set the oscdimg.exe path
         [String] $OscdImgExePath = (Join-Path -Path ${Env:ProgramFiles(x86)} -ChildPath "Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe")
+        # Determine if a folder has the custom ISO's name in Downloads; TestISOName records it
+        If ($this.TestISOName($CustomISOMovePath) -eq $false) { return }
         # Determine if a custom ISO from an earlier run exists
         If ($this.TestExistingISO($CustomISOMovePath,$CustomISOOutputPath,$OperatorSid) -eq $true) {
             # Custom ISO exists, and TestExistingISO saved it, skipped it or recorded why not
@@ -902,7 +959,7 @@ Class OzoISO : OzoISOBase {
             # Link found; TestDownloadsFolder recorded it
             return
         }
-        # Determine if ISO validates
+        # Determine if the ISO validates
         If ($this.ValidateISO($CustomISOBuildDir,$CustomISOMountDir,$OscdImgExePath,$SourceISOPath) -eq $true) {
             # ISO validates; try to build it, and release the source ISO and remove the staging folder in Finally, so a failure at any step never leaves a mount point, a mounted image or a staging copy
             Try {
@@ -1118,7 +1175,7 @@ Class OzoISO : OzoISOBase {
     Hidden [Boolean] CopyISO($MountPointPath,$TargetPath) {
         # Control variable
         [Boolean] $Return = $true
-        # Try to copy the source ISO's contents to the build folder; list them with -LiteralPath, because the lab folder may contain [ or ]
+        # Try to copy the source ISO's contents to the staging folder; list them with -LiteralPath, because the lab folder may contain [ or ]
         Try {
             [String[]] $Items = @(Get-ChildItem -LiteralPath $MountPointPath -Force -ErrorAction Stop | ForEach-Object { $_.FullName })
             # Determine if the mounted volume is empty
@@ -1126,11 +1183,12 @@ Class OzoISO : OzoISOBase {
                 # Volume is empty; throw
                 throw ($MountPointPath + " is empty")
             }
+            # Copy the contents
             Copy-Item -Force -Recurse -LiteralPath $Items -Destination $TargetPath -ErrorAction Stop
             # Success
         } Catch {
             # Failure; record it
-            $this.Messages.Add("Failed to copy source ISO")
+            $this.Messages.Add(("Failed to copy source ISO with error " + $_))
             $Return = $false
         }
         # Return
@@ -1146,7 +1204,7 @@ Class OzoISO : OzoISOBase {
             # Success
         } Catch {
             # Failure; record it
-            $this.Messages.Add(("Failed to move " + $SourcePath + " to " + $TargetPath))
+            $this.Messages.Add(("Failed to move " + $SourcePath + " to " + $TargetPath + " with error " + $_))
             $Return = $false
         }
         # Return
@@ -1173,7 +1231,7 @@ Class OzoISO : OzoISOBase {
     Hidden [Boolean] ExportImage($ImagePath,$ImageIndex,$ExportedWIMPath) {
         # Control variable
         [Boolean] $Return = $true
-        # Determine if the target WIM exists; this run moved the install WIM away, so a file there isn't this run's
+        # Determine if the target WIM exists; this is a safety net, because MoveWIM normally leaves nothing there, but answering No to Move-Item's own prompt under -Confirm leaves the install WIM in place without an error
         If ((Test-Path -LiteralPath $ExportedWIMPath) -eq $true) {
             # Target exists; Export-WindowsImage would append to it, so record it and return false without deleting it
             $this.Messages.Add(("Not exporting Index " + $ImageIndex.ToString() + ", because " + $ExportedWIMPath + " already exists and Export-WindowsImage would append to it; remove it and run this script again"))
@@ -1195,7 +1253,7 @@ Class OzoISO : OzoISOBase {
     Hidden [Boolean] CreateISO($CustomISOLabel,$CustomISOBuildDir,$CustomISOOutputPath,$OscdImgExePath) {
         # Control variable
         [Boolean] $Return = $true
-        # Set the oscdimg arguments: the label, the UEFI boot file, the build folder and the output path
+        # Set the oscdimg arguments: the label, the UEFI boot file, the staging folder and the output path
         [String] $labl = $CustomISOLabel
         [String] $esbp = (Join-Path -Path $CustomISOBuildDir -ChildPath "efi\microsoft\boot\efisys.bin")
         [String] $cibd = $CustomISOBuildDir
@@ -1237,6 +1295,8 @@ Class OzoLinuxISO : OzoISOBase {
         [String] $OutputPath = (Join-Path -Path (Join-Path -Path $LabDirectory -ChildPath "ISO") -ChildPath ($Definition.Label + ".iso"))
         [String] $MovePath = (Join-Path -Path $DownloadsDirectory -ChildPath ($Definition.Label + ".iso"))
         [String] $StagingDir = (Join-Path -Path $MountDir -ChildPath ($Definition.Label + ".staging"))
+        # Determine if a folder has the ISO's name in Downloads; TestISOName records it
+        If ($this.TestISOName($MovePath) -eq $false) { return }
         # Determine if a key was given; then an ISO that already exists is a failure rather than a skip, because it may lack the key
         If ($null -ne $PublicKey) {
             # Key was given; iterate over the places a custom ISO from an earlier run can be
@@ -1285,8 +1345,8 @@ Class OzoLinuxISO : OzoISOBase {
     }
     # METHODS: GetDefinitions static method
     static [Hashtable[]] GetDefinitions() {
-        # Return one table per Linux ISO. SHA256 pins the exact source ISO, and everything else is true only of that ISO. To move to a new version: check the distribution's GPG signature on its checksum file, change this table, test that both ISOs boot and install, and release.
-        # Files maps each archive entry to its file in the build folder. MenuPaths is the boot menu the firmware reads, and MenuCount the number of copies of it on the ISO. ArchivePaths is the file that is pointed at the archive: one that nothing reads, on UEFI or BIOS. Primary and Joliet are the ISO's two directory trees. <ROOTKEY> in Menu becomes the boot parameter that tells the installer a key is in the archive.
+        # Return one table per Linux ISO; SHA256 pins the exact source ISO, and everything else is true only of that ISO. To move to a new version: check the distribution's GPG signature on its checksum file, change this table, test that both ISOs boot and install, and release
+        # Files maps each archive entry to its file in the build folder. MenuPaths is the boot menu the firmware reads, and MenuCount the number of copies of it on the ISO. ArchivePaths is the file that is pointed at the archive: one that nothing reads, on UEFI or BIOS. Primary and Joliet are the ISO's two directory trees. <ROOTKEY> in Menu becomes the boot parameter that tells the installer a key is in the archive
         return [Hashtable[]]@(
             @{
                 Label        = "OZO-Linux-Lab-AlmaLinux"
@@ -1343,7 +1403,9 @@ Class OzoLinuxISO : OzoISOBase {
     static [Byte[]] GetMenu([Hashtable]$Definition,[Boolean]$HasKey) {
         # Return the boot menu's bytes, with the boot parameter only when a key is in the archive; with the parameter and no key, the install refuses
         [String] $RootKey = ""
+        # Determine if a key is in the archive
         If ($HasKey -eq $true) { $RootKey = " ozo.rootkey=1" }
+        # Return
         return [System.Text.Encoding]::ASCII.GetBytes((($Definition.Menu -join "`n") + "`n").Replace("<ROOTKEY>",$RootKey))
     }
     # METHODS: ValidateISO method
@@ -1421,6 +1483,7 @@ Class OzoLinuxISO : OzoISOBase {
     Hidden [Boolean] CreateISO([Hashtable]$Definition,[String]$SourcePath,[String]$PartialPath,[String]$StagedBuildDir,[OzoPublicKey]$PublicKey) {
         # Set the archive's entries: the build files, then the key file if a key was given
         [System.Collections.Specialized.OrderedDictionary] $Entries = [Ordered]@{}
+        # Iterate over the build files
         ForEach ($Name in @($Definition.Files.Keys)) {
             $Entries.Add($Name,[System.IO.File]::ReadAllBytes((Join-Path -Path $StagedBuildDir -ChildPath $Definition.Files[$Name])))
         }
@@ -1455,7 +1518,7 @@ Class OzoLinuxISO : OzoISOBase {
             $this.Messages.Add(("Failed to customize a copy of " + $SourcePath + " with error " + $_))
             return $false
         } Finally {
-            # Close the streams
+            # Iterate over the streams; close each one that was opened
             ForEach ($Stream in @($Source,$Target)) {
                 If ($null -ne $Stream) { $Stream.Dispose() }
             }
@@ -1470,7 +1533,7 @@ Class OzoLinuxISO : OzoISOBase {
     }
 }
 
-# OzoISOPatch class; customizes an ISO in a stream, in place: adds an archive after its end, points an unused file at the archive and replaces the boot menu. It logs nothing, and throws on anything unexpected.
+# OzoISOPatch class; customizes an ISO in a stream, in place: adds an archive after its end, points an unused file at the archive and replaces the boot menu; it logs nothing, and throws on anything unexpected
 Class OzoISOPatch {
     # PROPERTIES: Int32s
     [Int32] $BlockSize = 16777216
@@ -1500,6 +1563,7 @@ Class OzoISOPatch {
                 $null = $SHA256.TransformBlock($Block,0,$Count,$null,0)
             }
             $null = $SHA256.TransformFinalBlock($Block,0,0)
+            # Return the hash
             return [BitConverter]::ToString($SHA256.Hash).Replace("-","").ToLowerInvariant()
         } Finally {
             $SHA256.Dispose()
@@ -1522,11 +1586,13 @@ Class OzoISOPatch {
             }
             # Write the header: the inode, mode, owner, group, links, time, size, four device numbers, the name's length with its ending zero, and an unused checksum
             [String] $Header = "070701"
+            # Iterate over the header's fields; write each as 8 hexadecimal digits
             ForEach ($Field in @($Inode,$Mode,0,0,1,0,$Data.Length,0,0,0,0,($Name.Length + 1),0)) { $Header += $Field.ToString("X8") }
             [Byte[]] $HeaderBytes = [System.Text.Encoding]::ASCII.GetBytes($Header + $Name + "`0")
             # Write the header and then the data, each padded with zeros to 4 bytes
             ForEach ($Part in @($HeaderBytes,$Data)) {
                 $Archive.Write($Part,0,$Part.Length)
+                # Iterate until the length is a multiple of 4
                 While ($Archive.Length % 4 -ne 0) { $Archive.WriteByte(0) }
             }
         }
@@ -1602,6 +1668,7 @@ Class OzoISOPatch {
                 $null = $SHA256.TransformBlock($Block,0,$Count,$null,0)
             }
             $null = $SHA256.TransformFinalBlock($Block,0,0)
+            # Return the hash
             return [BitConverter]::ToString($SHA256.Hash).Replace("-","").ToLowerInvariant()
         } Finally {
             $SHA256.Dispose()
@@ -1612,6 +1679,7 @@ Class OzoISOPatch {
         # Return the primary and Joliet volumes; their descriptors are a list that starts at sector 16 and ends with type 255
         [Hashtable] $Volumes = @{}
         [Int32] $Type = 0
+        # Iterate over the descriptors
         For ([Int32] $Sector = 16; $Type -ne 255; $Sector++) {
             [Byte[]] $Descriptor = $this.ReadAt(2048 * $Sector,2048)
             # Determine if this isn't a volume descriptor
@@ -1620,8 +1688,10 @@ Class OzoISOPatch {
             [String] $Tree = ""
             # Determine if it is the primary one, or a supplementary one with one of Joliet's three escape sequences
             If ($Type -eq 1) {
+                # Descriptor is the primary one
                 $Tree = "Primary"
             } ElseIf ($Type -eq 2 -And $Descriptor[88] -eq 0x25 -And $Descriptor[89] -eq 0x2F -And @(0x40,0x43,0x45) -contains $Descriptor[90]) {
+                # Descriptor is Joliet's
                 $Tree = "Joliet"
             }
             # Determine if it is either
@@ -1699,7 +1769,7 @@ Class OzoISOPatch {
     }
     # METHODS: FindAll method
     [Int64[]] FindAll([Byte[]]$Pattern) {
-        # Return the offset of every copy of the pattern. Each block becomes a string of one character per byte, which IndexOf searches far faster than a loop in PowerShell would.
+        # Return the offset of every copy of the pattern; each block becomes a string of one character per byte, which IndexOf searches far faster than a loop in PowerShell would
         [System.Collections.Generic.List[Int64]] $Offsets = @()
         # Determine if the pattern is empty or too long to search for
         If ($Pattern.Length -eq 0 -Or $Pattern.Length -gt $this.BlockSize) { throw "the ISO's boot menu has an unexpected size" }
@@ -1718,6 +1788,7 @@ Class OzoISOPatch {
                 $Offsets.Add($Offset + $Index)
                 $Index = $Text.IndexOf($Wanted,$Index + 1,[StringComparison]::Ordinal)
             }
+            # Go to the next block
             $Offset += $Count - $Pattern.Length + 1
         }
         # Return
@@ -1726,6 +1797,7 @@ Class OzoISOPatch {
     # METHODS: ReadAt method
     [Byte[]] ReadAt([Int64]$Offset,[Int64]$Count) {
         # Return bytes from the ISO
+        # Determine if the bytes run past either end of the ISO
         If ($Offset -lt 0 -Or $Count -lt 0 -Or $Offset + $Count -gt $this.Stream.Length) { throw "the ISO is cut short" }
         [Byte[]] $Bytes = [System.Array]::CreateInstance([Byte],$Count)
         $this.ReadInto($Offset,$Bytes,$Count)
@@ -1736,8 +1808,10 @@ Class OzoISOPatch {
         # Fill a byte array from the ISO; one read may return less than it was asked for
         $this.Stream.Position = $Offset
         [Int32] $Done = 0
+        # Iterate until every byte is read
         While ($Done -lt $Count) {
             [Int32] $Read = $this.Stream.Read($Bytes,$Done,$Count - $Done)
+            # Determine if the ISO ends early
             If ($Read -le 0) { throw "the ISO is cut short" }
             $Done += $Read
         }
@@ -1745,6 +1819,7 @@ Class OzoISOPatch {
     # METHODS: WriteAt method
     [Void] WriteAt([Int64]$Offset,[Byte[]]$Bytes) {
         # Overwrite bytes inside the original ISO, recording what they were
+        # Determine if the bytes run past the end of the original ISO
         If ($Offset + $Bytes.Length -gt $this.OriginalLength) { throw "the ISO is cut short" }
         $this.Writes.Add([PSCustomObject]@{ Offset = $Offset; Original = $this.ReadAt($Offset,$Bytes.Length) })
         $this.Stream.Position = $Offset
@@ -1753,9 +1828,11 @@ Class OzoISOPatch {
     # METHODS: PadMenu static method
     static [Byte[]] PadMenu([Byte[]]$Menu,[Int64]$Length) {
         # Return the menu, padded at its end with newlines to the length of the one it replaces
+        # Determine if the menu is too long
         If ($Menu.Length -gt $Length) { throw "the new boot menu is longer than the one it replaces" }
         [Byte[]] $Padded = [System.Text.Encoding]::ASCII.GetBytes([String]::new([Char]10,[Int32]$Length))
         [Array]::Copy($Menu,$Padded,$Menu.Length)
+        # Return
         return $Padded
     }
     # METHODS: ReadBothEndian static method
@@ -1765,12 +1842,14 @@ Class OzoISOPatch {
         [Byte[]] $Reversed = $Number[7..4]
         # Determine if the two differ
         If ([BitConverter]::ToUInt32($Number,0) -ne [BitConverter]::ToUInt32($Reversed,0)) { throw "the ISO is damaged" }
+        # Return
         return [Int64][BitConverter]::ToUInt32($Number,0)
     }
     # METHODS: NewBothEndian static method
     static [Byte[]] NewBothEndian([Int64]$Number) {
         # Return the 8 bytes that an ISO stores a number as
         [Byte[]] $Bytes = [BitConverter]::GetBytes([UInt32]$Number)
+        # Return
         return [Byte[]]($Bytes + $Bytes[3..0])
     }
     # METHODS: TestEqual static method
@@ -1781,7 +1860,7 @@ Class OzoISOPatch {
     }
 }
 
-# OzoPublicKey class; checks the bytes of an OpenSSH public key file and rebuilds each key from its type and data alone, so nothing else in the file can reach an ISO. It throws InvalidDataException with a line number and a fixed reason, never the file's content, and passes no content to a cmdlet, because module logging would write it to the event log.
+# OzoPublicKey class; checks the bytes of an OpenSSH public key file and rebuilds each key from its type and data alone, so nothing else in the file can reach an ISO; it throws InvalidDataException with a line number and a fixed reason, never the file's content, and passes no content to a cmdlet, because module logging would write it to the event log
 Class OzoPublicKey {
     # PROPERTIES: Lists
     [System.Collections.Generic.List[String]] $Fingerprints = @()
@@ -1794,10 +1873,13 @@ Class OzoPublicKey {
         # Determine if the file is UTF-16, as Windows PowerShell 5.1 writes; otherwise read one character per byte, since the parts that are used must be ASCII
         [String] $Text = ""
         If ($Bytes.Length -ge 2 -And $Bytes[0] -eq 0xFF -And $Bytes[1] -eq 0xFE) {
+            # File is UTF-16; read it without its byte-order mark
             $Text = [System.Text.Encoding]::Unicode.GetString($Bytes,2,$Bytes.Length - 2)
         } ElseIf ($Bytes.Length -ge 3 -And $Bytes[0] -eq 0xEF -And $Bytes[1] -eq 0xBB -And $Bytes[2] -eq 0xBF) {
+            # File is UTF-8 with a byte-order mark; leave the mark out
             $Text = [System.Text.Encoding]::GetEncoding(28591).GetString($Bytes,3,$Bytes.Length - 3)
         } Else {
+            # File has no byte-order mark; read all of it
             $Text = [System.Text.Encoding]::GetEncoding(28591).GetString($Bytes)
         }
         # Iterate over the lines, which can end with LF, CRLF or CR
@@ -1806,6 +1888,7 @@ Class OzoPublicKey {
             $Number++
             # Determine if the line is blank or a comment
             If ($Line -match '^[ \t]*(#|\z)') { continue }
+            # Line isn't blank or a comment; add its key
             $this.AddKey($Line,("line " + $Number))
         }
         # Determine if there are no keys
@@ -1825,13 +1908,15 @@ Class OzoPublicKey {
         }
         [String] $Type = $Matches[1]
         [String] $Encoded = $Matches[2]
-        # Determine if the data isn't base64, or not in its one standard form
+        # Try to decode the data from base64
         [Byte[]] $Data = @()
         Try {
             $Data = [Convert]::FromBase64String($Encoded)
         } Catch {
+            # Failure; refuse it
             [OzoPublicKey]::Refuse(($Where + " is damaged"))
         }
+        # Determine if the data isn't in base64's one standard form
         If ([Convert]::ToBase64String($Data) -cne $Encoded) { [OzoPublicKey]::Refuse(($Where + " is damaged")) }
         # Determine if there are too many keys
         If ($this.Lines.Count -ge 10) { [OzoPublicKey]::Refuse("it has more than 10 keys") }
@@ -1839,7 +1924,9 @@ Class OzoPublicKey {
         [System.Collections.Generic.List[Byte[]]] $Fields = [OzoPublicKey]::ReadFields($Data,$Where)
         [String] $InnerType = [System.Text.Encoding]::ASCII.GetString($Fields[0])
         [Int32] $FieldCount = 2
+        # Determine if the type isn't Ed25519, whose data has one field fewer
         If ($Type -cne "ssh-ed25519") { $FieldCount = 3 }
+        # Determine if the types differ, or a field is missing or left over
         If ($InnerType -cne $Type -Or $Fields.Count -ne $FieldCount) { [OzoPublicKey]::Refuse(($Where + " is damaged")) }
         # Determine if the key's own fields are wrong for its type
         [Boolean] $Valid = $false
@@ -1861,6 +1948,7 @@ Class OzoPublicKey {
             [Int32] $PointLength = @{ nistp256 = 65; nistp384 = 97; nistp521 = 133 }[$Curve]
             $Valid = ([System.Text.Encoding]::ASCII.GetString($Fields[1]) -ceq $Curve -And $Fields[2].Length -eq $PointLength -And $Fields[2][0] -eq 4)
         }
+        # Determine if the key isn't valid
         If ($Valid -eq $false) { [OzoPublicKey]::Refuse(($Where + " is damaged")) }
         # Key is valid; keep its type and data with a comment of this script's own, and its fingerprint as ssh-keygen shows it
         $this.Lines.Add(($Type + " " + $Encoded + " ozo-lab-operator"))
@@ -1873,13 +1961,16 @@ Class OzoPublicKey {
         # Return the fields of a key's data, each of which follows its own length in 4 bytes
         [System.Collections.Generic.List[Byte[]]] $Fields = [System.Collections.Generic.List[Byte[]]]::new()
         [Int64] $Position = 0
+        # Iterate over the fields
         While ($Position -lt $Data.Length) {
-            # Determine if the length or the field runs past the end
+            # Determine if the length runs past the end
             If ($Position + 4 -gt $Data.Length) { [OzoPublicKey]::Refuse(($Where + " is damaged")) }
             [Byte[]] $Length = $Data[($Position + 3)..$Position]
             [Int64] $Count = [BitConverter]::ToUInt32($Length,0)
             $Position += 4
+            # Determine if the field is empty or runs past the end
             If ($Count -eq 0 -Or $Position + $Count -gt $Data.Length) { [OzoPublicKey]::Refuse(($Where + " is damaged")) }
+            # Copy the field
             [Byte[]] $Field = [System.Array]::CreateInstance([Byte],$Count)
             [Array]::Copy($Data,$Position,$Field,0,$Count)
             $Fields.Add($Field)
@@ -1898,22 +1989,26 @@ Class OzoPublicKey {
         If (($Number[0] -band 0x80) -ne 0) { return 0 }
         # Determine if it starts with a zero byte, which is allowed only to keep the number positive
         If ($Number[0] -eq 0) {
+            # Determine if it is the only byte, or isn't needed
             If ($Number.Length -eq 1 -Or ($Number[1] -band 0x80) -eq 0) { return 0 }
             $First = 1
         }
         [Int32] $Bits = ($Number.Length - $First) * 8
         # Iterate over the leading zero bits; don't count them
         For ([Int32] $Mask = 0x80; ($Number[$First] -band $Mask) -eq 0; $Mask = $Mask -shr 1) { $Bits-- }
+        # Return
         return $Bits
     }
     # METHODS: GetReason static method
     static [String] GetReason([String]$Line) {
         # Return a fixed reason that a line isn't accepted, without any of its content
+        # Determine if the line matches a common mistake; return that reason
         If ($Line -match 'PRIVATE KEY|PuTTY-User-Key-File') { return "starts a private key; give the public key instead, whose file name usually ends in .pub" }
         If ($Line -match '^[ \t]*sk-') { return "is a hardware security key (FIDO), which the lab doesn't support" }
         If ($Line -match '-cert-v01@openssh\.com') { return "is a certificate; give the public key instead" }
         If ($Line -match '^[ \t]*ssh-dss') { return "is a DSA key, which Linux no longer accepts; use an Ed25519 key" }
         If ($Line -cmatch '(ssh-(ed25519|rsa)|ecdsa-sha2-nistp\d+)[ \t]+AAAA') { return "has options before the key; remove them" }
+        # Line matches none of them; return a general reason
         return "isn't an OpenSSH public key of type Ed25519, ECDSA or RSA"
     }
     # METHODS: Refuse static method
@@ -1934,5 +2029,6 @@ If ($MyInvocation.InvocationName -ne ".") {
         $global:LASTEXITCODE = 1
         $PSCmdlet.ThrowTerminatingError($_)
     }
+    # Exit with the Main object's exit code
     exit $ozoMain.ExitCode
 }

@@ -26,4 +26,5 @@ Cross-repo plan and release order: `~/Git/Orchestrator/claude/global-projects/oz
 - [x] **M5: Phase 1 reviews.** 2026-12-05 (Pshelly, Dinny, Commela, Lawra, Contesta, PaulBlart); findings in `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`.
 - [x] **M6: Folder default, safety fixes and first Pester suite** (Pshelly). Done 2026-12-05: 1.1.0, `.AUTHOR`, D3's three defects; 25/25 on 7 and 5.1. History: Built 2026-12-05: 14/14 on 7.6.10 and 5.1, PSSA 0. Left: `.AUTHOR`, the three defects in D3.
 - [x] **M7: Docs and licensing** (Commela, Lawra), then Contesta's audit. Docs and licensing done 2026-12-05 (README, CHANGELOG 1.1.0, help, comments, SECURITY.md, `.NOTES` licence paragraph; D6 rerun fix by Pshelly). Contesta audited the suite; after the fixes from her audit, her final official run was green and sound, 39/39 on both editions (2026-12-05).
-- [ ] **M8: Release 1.1.0** (D5), per the OZO Lab release order, after a real run in the AD lab rebuild.
+- [-] **M8: Release 1.1.0** (D5). Superseded by M9 on 2026-12-09 (D12).
+- [ ] **M9: Release `ozo-lab-customize-isos` 1.0.0** (D12), per the OZO Lab release order, after a first install from the Linux ISOs. Built, reviewed and documented by 2026-12-10; what's left is in [STATUS.md](STATUS.md).
