@@ -41,6 +41,6 @@ list, so keep it accurate and don't remove past contributors.
 - Dinny: operator-experience review, no-prompt boot proposal (2026-12-05)
 - Commela: documentation and comment review; README, CHANGELOG 1.1.0, help and comments (2026-12-05); full documentation pass over the Linux additions (2026-12-10)
 - Lawra: licensing review; `.NOTES` licence text, terms wording and SECURITY.md (2026-12-05)
-- Contesta: confirmed there were no tests; audited the new suite with mutation proofs, green and sound (2026-12-05); audits of the Linux classes, D17, `-WhatIf` and the desktop-account lookup (2026-12-10)
+- Contesta: confirmed there were no tests; audited the new suite with mutation proofs, green and sound (2026-12-05); audits of the Linux classes, D17, D18, `-WhatIf` and the desktop-account lookup (2026-12-10)
 - PaulBlart (2026-12-10): security review of the Linux ISOs, keys and kept ISOs (D16)
 - Linny (2026-12-09): Linux ISO research and the three plans; Pshelly and PaulBlart reviewed them; the Debian hands-off plan updated (2026-12-10)

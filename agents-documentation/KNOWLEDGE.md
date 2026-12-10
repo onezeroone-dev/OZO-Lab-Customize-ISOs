@@ -67,10 +67,11 @@ Entries dated before 2026-12-09 say `Builds\Client` and `Builds\Server`, now `Bu
 
 The 1.0.x pitfalls that used to be here (oscdimg's exit code, unquoted paths, leftovers in `Builds`, ISOs left mounted, `-WhatIf`) are all fixed; the git history has them.
 
-- **`-Confirm`** also makes the inner cmdlets prompt one by one. **Inferred** (unit suite only).
+- **`-Confirm` must not reach the inner cmdlets (D18).** After a No, a cmdlet does nothing and raises no error, so the step counts as done (**Verified** for `Move-Item` in a class method, 7 and 5.1). The two ISO constructors set `$ConfirmPreference = "None"`, which reaches the methods they call, inherited ones too, whether `-Confirm` or the session's `$ConfirmPreference` asked (**Verified**, 7 and 5.1). It shouldn't reach a script module's functions (**Inferred**), so give a new inner command that is one `-Confirm:$false`. A new ISO class needs the line too.
+- **`Mount-DiskImage` and `Dismount-DiskImage` never ask,** even with `-Confirm` or `$ConfirmPreference` at Low, so they need nothing. **Verified** 2026-12-10, 7 and 5.1, unelevated, scratch ISO.
+- **Testing prompts ("Confirmation prompts"):** a child process reads the answers from redirected input. The host doesn't show the prompt then, but echoes each answer it reads, which is what the tests count; `-NonInteractive` would throw instead. The first line sent is not an answer, because 5.1 puts a byte order mark before it when the console uses UTF-8 (the tests failed on 5.1 started from PowerShell 7, and passed from Git Bash). The child really copies, moves and removes files, in the TestDrive lab only; commands that reach further are fakes that ask as the real ones do.
 - **`-WhatIf` doesn't look for existing ISOs:** it names every ISO asked for, even one a real run would skip. **Verified** (reading).
-- **Answering No to one of those prompts counts as success:** the cmdlet does nothing and raises no error (**Verified** for `Move-Item` in a class method, 7 and 5.1).
-- **The "would append" check in `ExportImage` is a safety net; keep it.** Normally the ISO's `install.wim` overwrites one in the staging copy and is then moved away, but after a No to `Move-Item`'s prompt it is still there. **Inferred** from the entry above.
+- **The "would append" check in `ExportImage` is a safety net; keep it.** Normally the ISO's `install.wim` overwrites one in the staging copy and is then moved away, so nothing is known to leave one there.
 
 ## Hypotheses to test
 

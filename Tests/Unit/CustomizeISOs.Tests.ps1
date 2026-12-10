@@ -2200,6 +2200,158 @@ Describe "ozo-lab-customize-isos" {
         }
     }
 
+    Describe "Confirmation prompts" {
+        BeforeAll {
+            # Invoke-ConfirmChild function; runs a copy of the script in a new process of this edition, answering its prompts from redirected input, and returns its exit code, output and number of prompts. The inner commands that a mock can't show prompting are real there, or ask for confirmation as the real ones do
+            Function Invoke-ConfirmChild {
+                Param ([String]$Lab, [String]$Arguments, [String]$Preference, [String[]]$Answers, [Hashtable]$Variables = @{})
+                $Find = '$this.ozoLogger = (New-OZOLogger)'
+                $Text = Get-Content -LiteralPath $script:ScriptUnderTest -Raw
+                If ($Text.IndexOf($Find) -lt 0 -or $Text.IndexOf("`n# MAIN") -lt 0) { throw "The script no longer has the lines that the tests expect; update the test copy." }
+                # Replace every command that changes the computer outside the lab folder; each fake that stands for a command that obeys -Confirm asks first, and does nothing on a No
+                $Fakes = {
+                    Function global:Get-CimInstance { }
+                    Function global:Invoke-CimMethod { }
+                    Function global:Get-OZOTestLinuxTable { [OzoLinuxISO]::GetDefinitions() }
+                    Function global:Get-OZOTestStagingSecurity {
+                        $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                        $Security.SetAccessRuleProtection($true, $false)
+                        $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent().User), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow"))
+                        $Security
+                    }
+                    Function global:Get-Acl {
+                        $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                        $Security.SetAccessRuleProtection($true, $false)
+                        ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")) }
+                        $Security
+                    }
+                    # Mount-DiskImage and Dismount-DiskImage don't ask, even with -Confirm, so their fakes don't
+                    Function global:Mount-DiskImage { [Console]::Out.WriteLine("DID Mount-DiskImage") }
+                    Function global:Dismount-DiskImage { [Console]::Out.WriteLine("DID Dismount-DiskImage") }
+                    Function global:Get-DiskImage { [PSCustomObject]@{ Attached = $false } }
+                    Function global:Get-Volume { [PSCustomObject]@{ Path = '\\?\Volume{00000000-0000-0000-0000-000000000001}\' } }
+                    Function global:Export-WindowsImage { Param ($SourceImagePath, $DestinationImagePath) [System.IO.File]::Copy($SourceImagePath, $DestinationImagePath) }
+                    Function global:Unblock-File { [CmdletBinding(SupportsShouldProcess = $true)] Param ($LiteralPath) If ($PSCmdlet.ShouldProcess($LiteralPath) -eq $true) { [Console]::Out.WriteLine("DID Unblock-File") } }
+                    Function global:Set-Acl { [CmdletBinding(SupportsShouldProcess = $true)] Param ($LiteralPath, $AclObject) $null = $AclObject; If ($PSCmdlet.ShouldProcess($LiteralPath) -eq $true) { [Console]::Out.WriteLine("DID Set-Acl") } }
+                    Function global:Start-Process {
+                        [CmdletBinding(SupportsShouldProcess = $true)]
+                        Param ($FilePath, $ArgumentList, [Switch]$Wait, [Switch]$NoNewWindow, [Switch]$PassThru)
+                        $null = $Wait, $NoNewWindow, $PassThru
+                        # Start-Process asks in PowerShell 7 only
+                        If ($PSVersionTable.PSVersion.Major -gt 5 -and $PSCmdlet.ShouldProcess($FilePath) -eq $false) { return }
+                        $Program = [System.IO.Path]::GetFileName($FilePath)
+                        If ($Program -eq "oscdimg.exe" -and $ArgumentList -match '"([^"]+)"$') { [System.IO.File]::WriteAllText($Matches[1], "iso") }
+                        If ($Program -eq "mountvol.exe" -and $ArgumentList -match '^"(.+)" (\S+)$') {
+                            $Sources = $Matches[1] + "\sources"
+                            If ($Matches[2] -eq "/D") { [System.IO.Directory]::Delete($Sources, $true) } Else { $null = [System.IO.Directory]::CreateDirectory($Sources); [System.IO.File]::WriteAllText(($Sources + "\install.wim"), "wim") }
+                        }
+                        [PSCustomObject]@{ ExitCode = [Int32][Environment]::GetEnvironmentVariable("OZOTestFail_" + $Program) }
+                    }
+                }
+                $Logger = '$this.ozoLogger = [PSCustomObject]@{}; $this.ozoLogger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ($Message,$Level) [Console]::Out.WriteLine("LOG " + $Level + ": " + $Message) }'
+                $Path = Join-Path -Path $TestDrive -ChildPath "confirm.ps1"
+                Set-Content -LiteralPath $Path -Value $Text.Replace($Find, $Logger).Replace("`n# MAIN", ("`n" + $Fakes.ToString() + "`r`n# MAIN")) -Encoding Ascii
+                # Set $ConfirmPreference in the calling session when asked to, as an operator's profile could
+                $Command = "& '" + $Path.Replace("'", "''") + "' -LabPath '" + $Lab.Replace("'", "''") + "' " + $Arguments + "; exit `$LASTEXITCODE"
+                If ([String]::IsNullOrEmpty($Preference) -eq $false) { $Command = "`$ConfirmPreference = '" + $Preference + "'; " + $Command }
+                $Process = New-Object -TypeName System.Diagnostics.Process
+                $Process.StartInfo.FileName = (Get-Process -Id $PID).Path
+                $Process.StartInfo.Arguments = '-NoProfile -ExecutionPolicy Bypass -Command "' + $Command + '"'
+                $Process.StartInfo.UseShellExecute = $false
+                $Process.StartInfo.CreateNoWindow = $true
+                $Process.StartInfo.RedirectStandardInput = $true
+                $Process.StartInfo.RedirectStandardOutput = $true
+                $Process.StartInfo.RedirectStandardError = $true
+                ForEach ($Name in $Variables.Keys) { $Process.StartInfo.EnvironmentVariables[$Name] = $Variables[$Name] }
+                # The test host's fake system drive is for the mocked tests; the child's own programs need the real one
+                $Process.StartInfo.EnvironmentVariables["SystemDrive"] = $script:RealEnvironment.SystemDrive
+                $null = $Process.Start()
+                $Output = $Process.StandardOutput.ReadToEndAsync()
+                $Errors = $Process.StandardError.ReadToEndAsync()
+                # Answer the prompts, then No to any that shouldn't be there. The first line isn't an answer, so the host asks again: Windows PowerShell 5.1 starts the input with a byte order mark when the console uses UTF-8
+                Try { $Process.StandardInput.Write(((@("x") + @($Answers) + @(@("n") * 40)) -join "`n") + "`n"); $Process.StandardInput.Close() } Catch [System.IO.IOException] { Write-Verbose -Message "The child ended before it read every answer." }
+                If ($Process.WaitForExit(90000) -eq $false) { $Process.Kill(); throw "The child didn't end; it was probably waiting at a prompt." }
+                $Process.WaitForExit()
+                # The host shows no prompt when its input is redirected, but it echoes each answer it reads, on a line of its own
+                [PSCustomObject]@{ ExitCode = $Process.ExitCode; Output = $Output.Result; Errors = $Errors.Result; Prompts = [Regex]::Matches($Output.Result, "(?m)^[yna]\r?$").Count }
+            }
+            # New-ConfirmHost function; a test host with staging folders and an unfinished ISO left by an interrupted run, so the script also has something to remove, and the files that the Linux ISOs need
+            Function New-ConfirmHost {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes under the Pester TestDrive only.')]
+                [CmdletBinding()]
+                Param ()
+                $Root = New-TestHost
+                $Lab = Join-Path -Path $Root -ChildPath "ozo-lab"
+                ForEach ($Label in @("OZO-AD-Lab-Windows-Client", "OZO-AD-Lab-Windows-Server", "OZO-Linux-Lab-AlmaLinux", "OZO-Linux-Lab-Debian")) {
+                    $null = [System.IO.Directory]::CreateDirectory((Join-Path -Path $Lab -ChildPath ("Mount\" + $Label + ".staging")))
+                    [System.IO.File]::WriteAllText((Join-Path -Path $Lab -ChildPath ("Mount\" + $Label + ".staging\left.txt")), "left over")
+                }
+                [System.IO.File]::WriteAllText((Join-Path -Path $Lab -ChildPath "Mount\OZO-AD-Lab-Windows-Client.partial.iso"), "left over")
+                ForEach ($Name in @("AlmaLinux", "Debian")) {
+                    $null = [System.IO.Directory]::CreateDirectory((Join-Path -Path $Lab -ChildPath ("Builds\" + $Name)))
+                    [System.IO.File]::WriteAllText((Join-Path -Path $Lab -ChildPath ("ISO\" + $Name.ToLowerInvariant() + ".iso")), "not an ISO")
+                }
+                return $Root
+            }
+            $script:Declined = "results: not built, because -WhatIf was used or the confirmation was declined."
+        }
+        It "regression: asks once per ISO with <Case>, builds the one confirmed, reports the one declined as not built, and exits with 0" -ForEach @(
+            @{ Case = "-Confirm"; Arguments = "-AD -Confirm"; Preference = "" }
+            @{ Case = "ConfirmPreference set to Low by the operator"; Arguments = "-AD"; Preference = "Low" }
+            @{ Case = "ConfirmPreference set to Medium by the operator"; Arguments = "-AD"; Preference = "Medium" }
+        ) {
+            $Root = New-ConfirmHost
+            $Result = Invoke-ConfirmChild -Lab (Join-Path -Path $Root -ChildPath "ozo-lab") -Arguments $Arguments -Preference $Preference -Answers @("y", "n")
+            $Result.Prompts | Should -Be 2 -Because $Result.Output
+            $Result.Output | Should -Match "LOG Information: OZO-AD-Lab-Windows-Client results: .*Success"
+            $Result.Output | Should -Match ([Regex]::Escape("LOG Information: OZO-AD-Lab-Windows-Server " + $script:Declined))
+            $Result.Output | Should -Not -Match "Windows-Server results: .*Success"
+            $Result.ExitCode | Should -Be 0
+            # Every step ran for the client, and none for the server
+            [Regex]::Matches($Result.Output, "DID (Mount-DiskImage|Dismount-DiskImage|Unblock-File|Set-Acl)").Count | Should -Be 4
+            @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "Users\tester\Downloads") | ForEach-Object { $_.Name }) | Should -Be @("OZO-AD-Lab-Windows-Client.iso")
+            [System.IO.Directory]::Exists((Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging")) | Should -BeFalse
+            [System.IO.File]::Exists((Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Server.staging\left.txt")) | Should -BeTrue
+        }
+        It "regression: cleans up without asking when <Case> after a Yes, and exits with 1" -ForEach @(
+            @{ Case = "oscdimg fails"; Program = "oscdimg.exe"; Message = "oscdimg failed with exit code 5" }
+            @{ Case = "mountvol fails"; Program = "mountvol.exe"; Message = "mountvol exited with 5" }
+        ) {
+            $Root = New-ConfirmHost
+            $Result = Invoke-ConfirmChild -Lab (Join-Path -Path $Root -ChildPath "ozo-lab") -Arguments "-AD -Confirm" -Answers @("y", "n") -Variables @{ ("OZOTestFail_" + $Program) = "5" }
+            $Result.Prompts | Should -Be 2 -Because $Result.Output
+            $Result.Output | Should -Match ("LOG Error: OZO-AD-Lab-Windows-Client results: .*" + $Message)
+            $Result.ExitCode | Should -Be 1
+            # The client's staging folder and unfinished ISO are gone, and its ISO is dismounted
+            $Result.Output | Should -Match "DID Dismount-DiskImage"
+            @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Filter "OZO-AD-Lab-Windows-Client*").Count | Should -Be 0
+        }
+        It "regression: asks once per Linux ISO, and cleans up without asking when the one confirmed fails" {
+            $Root = New-ConfirmHost
+            $Result = Invoke-ConfirmChild -Lab (Join-Path -Path $Root -ChildPath "ozo-lab") -Arguments "-Linux -Confirm" -Answers @("n", "y") -Variables @{ "OZOTestFail_Robocopy.exe" = "8" }
+            $Result.Prompts | Should -Be 2 -Because $Result.Output
+            $Result.Output | Should -Match ([Regex]::Escape("LOG Information: OZO-Linux-Lab-AlmaLinux " + $script:Declined))
+            $Result.Output | Should -Match "LOG Error: OZO-Linux-Lab-Debian results: .*robocopy exited with 8"
+            $Result.ExitCode | Should -Be 1
+            [System.IO.Directory]::Exists((Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-Linux-Lab-Debian.staging")) | Should -BeFalse
+            [System.IO.Directory]::Exists((Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-Linux-Lab-AlmaLinux.staging")) | Should -BeTrue
+        }
+        It "asks <Expected> time(s), builds <Built> ISO(s) and exits with 0, with <Case>" -ForEach @(
+            @{ Case = "No to every prompt"; Arguments = "-Confirm"; Preference = ""; Answers = @("n", "n", "n", "n"); Expected = 4; Built = 0 }
+            @{ Case = "Yes to All"; Arguments = "-AD -Confirm"; Preference = ""; Answers = @("a"); Expected = 1; Built = 2 }
+            @{ Case = "-Confirm:`$false over the operator's preference"; Arguments = "-AD -Confirm:`$false"; Preference = "Low"; Answers = @(); Expected = 0; Built = 2 }
+            @{ Case = "no -Confirm"; Arguments = "-AD"; Preference = ""; Answers = @(); Expected = 0; Built = 2 }
+            @{ Case = "-WhatIf and -Confirm"; Arguments = "-AD -WhatIf -Confirm"; Preference = ""; Answers = @(); Expected = 0; Built = 0 }
+        ) {
+            $Root = New-ConfirmHost
+            $Result = Invoke-ConfirmChild -Lab (Join-Path -Path $Root -ChildPath "ozo-lab") -Arguments $Arguments -Preference $Preference -Answers $Answers
+            $Result.Prompts | Should -Be $Expected -Because $Result.Output
+            $Result.ExitCode | Should -Be 0
+            @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "Users\tester\Downloads")).Count | Should -Be $Built
+            [Regex]::Matches($Result.Output, "results: .*Success").Count | Should -Be $Built
+        }
+    }
+
     Describe "Failure paths" {
         It "reports a failed move of the custom ISO to Downloads, never unblocks anything in Downloads, doesn't report Success and exits with 1" {
             $null = New-TestHost

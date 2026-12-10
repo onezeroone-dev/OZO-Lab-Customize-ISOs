@@ -36,7 +36,7 @@
 
     A finished ISO that can't be saved in your Downloads folder is kept in the lab's ISO folder, and the script says where it is and why. The next run tries again to save it, without building it again, so it doesn't have any changes made since to the build folder. That run refuses if accounts other than administrators can change the lab folder or its ISO folder, or if your Downloads folder already has an ISO with that name.
 
-    The script writes its messages through OZOLogger. It exits with 0 when every ISO it was asked to build was built, was saved from an earlier run, or was skipped because it already existed, and 1 otherwise, including when an unexpected error stops it. With -WhatIf, or when you decline every confirmation, nothing is built and the exit code is also 0, unless the script stops before it gets that far.
+    The script writes its messages through OZOLogger. It exits with 0 when every ISO it was asked to build was built, was saved from an earlier run, or was skipped because it already existed, and 1 otherwise, including when an unexpected error stops it. With -WhatIf, nothing is built. An ISO that isn't built because you used -WhatIf, or declined it at the -Confirm prompt, isn't a failure: the script says so, and it doesn't make the exit code 1.
     .PARAMETER LabPath
     Specifies the lab folder that ozo-lab-implement-prerequisites -Customization creates. The aliases are OZOLabDir and OZOADLabDir. If you don't give it, the script uses $Env:SystemDrive\ozo-lab, or $Env:SystemDrive\ozo-ad-lab from earlier versions if only that folder exists. A folder you give is used exactly, without that fallback; a relative path starts from PowerShell's current location. It must be on this computer, not on the network.
     .PARAMETER AD
@@ -48,7 +48,7 @@
     .PARAMETER WhatIf
     Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.
     .PARAMETER Confirm
-    Prompts you for confirmation before building each ISO.
+    Prompts you for confirmation once for each ISO, before building it or checking whether it already exists. An ISO you decline isn't built, which isn't a failure.
     .EXAMPLE
     ozo-lab-customize-isos
     Builds all four custom ISOs from the lab folder C:\ozo-lab, and saves them in your Downloads folder.
@@ -935,6 +935,8 @@ Class OzoISO : OzoISOBase {
     [String] $mountVolExePath = $null
     # METHODS: Constructor method
     OzoISO($CustomISOLabel,$CustomISOBuildDir,$CustomISOMovePath,$CustomISOMountDir,$CustomISOOutputPath,$CustomWIMDir,$SourceIndex,$SourceISOPath,$OperatorSid) {
+        # Turn off confirmation prompts for everything this constructor calls, cleanup included; Main has already asked about this ISO, and a No to a later prompt would skip that step without an error
+        $ConfirmPreference = "None"
         # Set properties; mountvol.exe is called by its full path, because the script runs elevated
         $this.customISOLabel = $CustomISOLabel
         $this.mountVolExePath = (Join-Path -Path $Env:SystemRoot -ChildPath "System32\mountvol.exe")
@@ -1231,7 +1233,7 @@ Class OzoISO : OzoISOBase {
     Hidden [Boolean] ExportImage($ImagePath,$ImageIndex,$ExportedWIMPath) {
         # Control variable
         [Boolean] $Return = $true
-        # Determine if the target WIM exists; this is a safety net, because MoveWIM normally leaves nothing there, but answering No to Move-Item's own prompt under -Confirm leaves the install WIM in place without an error
+        # Determine if the target WIM exists; this is a safety net, because MoveWIM leaves nothing there
         If ((Test-Path -LiteralPath $ExportedWIMPath) -eq $true) {
             # Target exists; Export-WindowsImage would append to it, so record it and return false without deleting it
             $this.Messages.Add(("Not exporting Index " + $ImageIndex.ToString() + ", because " + $ExportedWIMPath + " already exists and Export-WindowsImage would append to it; remove it and run this script again"))
@@ -1285,6 +1287,8 @@ Class OzoISO : OzoISOBase {
 Class OzoLinuxISO : OzoISOBase {
     # METHODS: Constructor method
     OzoLinuxISO([Hashtable]$Definition,[String]$LabDirectory,[String]$DownloadsDirectory,[String]$OperatorSid,[OzoPublicKey]$PublicKey) {
+        # Turn off confirmation prompts for everything this constructor calls, cleanup included; Main has already asked about this ISO, and a No to a later prompt would skip that step without an error
+        $ConfirmPreference = "None"
         # Set properties
         $this.customISOLabel = $Definition.Label
         $this.roboCopyExePath = (Join-Path -Path $Env:SystemRoot -ChildPath "System32\Robocopy.exe")

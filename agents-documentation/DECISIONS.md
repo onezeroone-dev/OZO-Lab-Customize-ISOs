@@ -105,7 +105,7 @@ supersedes the old one, and note that in the old entry.
 ## D16: PaulBlart's review findings (2026-12-10, the human)
 
 - **F1, fix:** `Move-Item` follows a folder or junction that has the ISO's name; use `[IO.File]::Move`.
-- **F2, accepted (Low):** *Downloads* swapped for a junction between the check and the move. Earlier reasoning ("the file name is fixed", Implement-Prerequisites D21) was incomplete: a junction to `\RPC Control` plus an object-manager symlink can choose the full destination name, so a won race could plant a file in an admin folder. Accepted anyway: a window of milliseconds, and the attacker must already run code as the operator. A real fix means not moving the ISO at all.
+- **F2, accepted (Low):** *Downloads* swapped for a junction between the check and the move. Earlier reasoning ("the file name is fixed", Implement-Prerequisites D21) was incomplete: a junction to `\RPC Control` plus an object-manager symlink can choose the full destination name, so a won race could plant a file in an admin folder. Accepted anyway: a window of milliseconds, and the attacker must already run code as the operator. A real fix means not moving the ISO at all. (Re-accepted with more known: D20.)
 - **F3, accepted (Low):** `TestKeptISO` doesn't check who owns the lab folder, `ISO\` or the ISO, nor whether the lab folder is a link. Implement-Prerequisites refuses an untrusted owner. Optional later fix: about 5 lines.
 - **F4, warn and don't stop:** an ISO already in *Downloads* that came from the internet. Operators may have got it from an intranet site where a colleague (the "customizer") put it. The human suggested "maybe" an "are you sure?" question; the consultant recommends the warning alone, because a question would hang or fail unattended runs. The warning shows only once, because the skip unblocks the ISO; the human kept that (2026-12-10).
 - **F5, fix:** refuse a network path for `-LabPath`. A local link to a network share still passes, and is **accepted**, like F3 (the human, 2026-12-10).
@@ -116,3 +116,19 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** a folder, or a junction or link to one, in *Downloads* with a finished ISO's name fails that ISO, exit 1; it was "Skipped", exit 0. A file is still skipped (D15).
 - **How:** `TestISOName` runs first, for every ISO, key or not, so it wins over D15's "in both places" message; a kept ISO stays in `ISO\` and is saved once the folder is gone.
 - **Not covered:** a symbolic link to a *file* with that name is still skipped, as before.
+
+## D18: -Confirm asks once per ISO (2026-12-10, the human)
+
+- **Decision:** with `-Confirm`, one prompt per ISO; nothing after it prompts, the cleanup included.
+- **A declined ISO** (the rule from before, kept): logged as Information, "results: not built, because -WhatIf was used or the confirmation was declined.", never Success, and it doesn't make the exit code 1.
+- **How:** `OzoISO`'s and `OzoLinuxISO`'s constructors set `$ConfirmPreference = "None"` for themselves and what they call. Not in `Main`, where it would also silence the prompts that an operator's own `$ConfirmPreference` asks for (**Inferred**).
+
+## D19: The ISOs erase the disk without asking (2026-12-10, the human)
+
+- **Accepted:** a customized ISO, Windows or Linux, erases the first disk of the computer it boots, without asking. The README and SECURITY.md warn about it.
+
+## D20: D16 F2, the move race, accepted again (2026-12-10, the human)
+
+- **What was new (PaulBlart, inferred, not tested):** the ISO gets the operator's Full Control (D11) before the move and keeps it, so a won race leaves a file in an administrator-only folder that the operator can rewrite. Low, perhaps Medium where the operator is a standard user.
+- **Decision:** accepted. The operator keeps Full Control of the finished ISO.
+- **Why:** read-only would add friction for every operator, against a very unlikely attack. The rule is the OZO Lab `OVERVIEW.md`'s "Security against friction".

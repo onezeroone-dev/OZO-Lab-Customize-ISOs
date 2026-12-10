@@ -70,7 +70,7 @@ ozo-lab-customize-isos
 |`Linux`|Builds the AlmaLinux and Debian ISOs for the Linux lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
 |`WhatIf`|Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.|Off|
-|`Confirm`|Prompts you for confirmation before building each ISO.|Off|
+|`Confirm`|Prompts you for confirmation once for each ISO, before building it or checking whether it already exists. An ISO you decline isn't built, which isn't a failure.|Off|
 
 ## Examples
 ### Example 1: Build all the ISOs
@@ -185,7 +185,7 @@ The script writes its messages through OZOLogger, and ends with one of these exi
 
 |Exit code|Meaning|
 |---------|-------|
-|`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, or when you decline every confirmation, nothing is built and the exit code is also `0`, unless the script stops before it gets that far.|
+|`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, nothing is built. An ISO that isn't built because you used `-WhatIf`, or declined it at the `-Confirm` prompt, isn't a failure: the script says so, and it doesn't make the exit code `1`.|
 |`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used; File Explorer runs as more than one account; an unexpected error stopped the script.|
 
 Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`.

@@ -2,6 +2,22 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (Contesta audits D18; documentation; Linux ISOs built for real)
+
+- Agents: the consultant, Contesta, Commela.
+- Contesta: 378/378 on 7.6.10 and 5.1, PSSA 0, **green and sound**, nothing to close.
+- Killed: C1 `OzoISO`'s `$ConfirmPreference` line removed; C2 `OzoLinuxISO`'s removed; C3 moved into `Main`; C4 added to `Main` too; C7 `ConfirmImpact` High; C8 "Medium"; C9 a declined ISO sets `ExitCode` 1; C10 a second prompt per Linux ISO; C11 the preference back to Low in `Finally`; S1 Downloads outside the TestDrive (by the guard); S2 the lab folder outside the TestDrive (but it wrote there first: the guard checks Downloads only).
+- Survived, not worth a test: C5 and C12, `OzoISO`'s line moved after or inside `ValidateISO` (shows only with `-Confirm` and an ISO that already exists); C6 `$script:` scope (looks equivalent).
+- Commela: D18's comments, help and README tightened. D20 recorded: the human accepted D16 F2 again.
+- Both Linux ISOs built for real, elevated, with a key; their first install is under way.
+
+## 2026-12-10 (Pshelly: -Confirm asks once per ISO)
+
+- Agents: the consultant, Pshelly.
+- D18 built: `$ConfirmPreference = "None"` in both ISO constructors. D19 recorded. D16 F2's question left open.
+- 11 new tests, real prompts in a child process; 7 fail on the old code, on 7 and 5.1. Help, README and CHANGELOG corrected.
+- 378/378 on 7 and 5.1, exit 0, PSSA 0. Not yet audited by Contesta.
+
 ## 2026-12-10 (handoff)
 
 - Agents: the consultant, Pshelly, Contesta, Linny, Commela, PaulBlart.
