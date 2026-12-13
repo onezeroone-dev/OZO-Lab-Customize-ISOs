@@ -139,6 +139,13 @@ supersedes the old one, and note that in the old entry.
 - **Alternative rejected:** read the address from OZO-Lab's kickstart at build time, so it's written once. That changes what the script does; a unit test instead fails if the two disagree.
 - **Revisit if:** the lab's address plan changes, or the kickstart lists more than one name server (the boot line takes one per `nameserver=`).
 
+## D23: Keep the help description short; detail goes in .NOTES (2026-12-13)
+
+- **Decision:** `.DESCRIPTION` holds a short summary (what the script builds, what to run first, exit codes); how each ISO is built and saved, and the failure handling, are in `.NOTES`. A unit test keeps the description under 4000 characters. Released as 1.0.1, because v1.0.0 is an immutable GitHub release.
+- **Why:** the PowerShell Gallery takes a script's `.DESCRIPTION` as its package description and refuses one over 4000 characters (1.0.0 was 5573).
+- **Alternatives:** cut the detail (loses documentation `Get-Help -Full` still shows); move it to the README only (help would lose it).
+- **Revisit if:** the Gallery changes the limit, or PowerShellGet starts using another field.
+
 ## D22: Handing over the customized Linux ISOs (2026-12-13)
 
 - **Decision (Lawra's pre-release pass; the human, 2026-12-13):** the README says the Linux ISOs contain GPL software and are no longer official AlmaLinux or Debian images. Within your own organisation, hand them over as needed (the GPL FAQ: that isn't distribution). Outside it, check what the GPL requires, including source code or a written offer of it with each copy, and don't present them as official releases (the distributions' trademark policies don't allow it). For anyone else, the simpler way is to build their own with the script. Don't publish them.

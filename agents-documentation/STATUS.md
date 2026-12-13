@@ -2,7 +2,7 @@
 
 Last handoff: 2026-12-13
 
-`ozo-lab-customize-isos.ps1` **1.0.0** (unreleased; D12) builds the two
+`ozo-lab-customize-isos.ps1` **1.0.1** (1.0.0 released 2026-12-13 but refused by the Gallery: description over 4000 characters; D23) builds the two
 Windows ISOs and the AlmaLinux and Debian ones, with an optional SSH public
 key for root. Part of the OZO Lab rework:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/`. History of the 1.0.0
@@ -15,8 +15,8 @@ Linux ISOs now pass on Hyper-V:** test VMs in rounds 2 and 3, and the human
 reinstalled both real lab VMs from them the same day (round 4), every check
 passed, both ISOs ejected (the global `FIRST-INSTALL.md`).
 
-**Tests:** 381/381 on 7 and 5.1, exit 0, PSSA 0 (Contesta, 2026-12-12),
-**green and sound**. Commands in [KNOWLEDGE.md](KNOWLEDGE.md), mutants in
+**Tests:** 382/382 on 7 and 5.1, exit 0 (consultant, 2026-12-13, after the 1.0.1 fix); Contesta's official
+run for 1.0.1: 382/382 on 7 and 5.1, PSSA 0, **green and sound** (2026-12-13). Before that: 381/381, PSSA 0, **green and sound** (Contesta, 2026-12-12). Commands in [KNOWLEDGE.md](KNOWLEDGE.md), mutants in
 [LOG.md](LOG.md).
 
 ## Blocker
@@ -32,11 +32,13 @@ Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 2. **Linny** builds both hands-off plans (`plans/`).
 3. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
    the Linux ISO hand-over paragraph (D22), house style by Commela.
-4. **Release 1.0.0** (global STATUS step 8), after OZO-Lab v2.0.0: CHANGELOG
-   dates and the JSON's `ScriptName` done (2026-12-13); next `merge-release`
-   as 1.0.0, then the human publishes. Publishes under the new
-   Gallery name; the old name gets a "moved" version (OVERVIEW.md release
-   step 3b, the human, 2026-12-13).
+4. **Release 1.0.1** (the human said go, 2026-12-13): `merge-release` as
+   1.0.1 (v1.0.0 is released and immutable, but was never on the Gallery),
+   then the consultant runs `-WhatIf` and the human publishes:
+   `powershell.exe -NoProfile -File .\ozo-publish-powershell.ps1 -Name OZO-Lab-Customize-ISOs -NugetKeySecretName PSGalleryApiKey`
+   from OZO-Publish-PowerShell (its JSON already says 1.0.1), then
+   `-VerifyOnly`. The old name `ozo-ad-lab-customize-isos` gets a "moved"
+   version from its archived repo (global OVERVIEW.md, release step 3b).
 
 Smaller, older:
 
