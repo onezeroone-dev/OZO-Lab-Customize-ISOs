@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (merge-release 1.0.1)
+
+- Agents: the consultant.
+- Squash-merged PR #2 (62666c0); released v1.0.1 (immutable): https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.0.1. `development` rebuilt from `main`. Publisher `-WhatIf`: all checks passed. Next: the human publishes, then `-VerifyOnly`.
+
 ## 2026-12-13 (1.0.1: Gallery description limit; handoff)
 
 - Agents: the consultant, Contesta.

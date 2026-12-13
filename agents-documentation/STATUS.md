@@ -32,9 +32,8 @@ Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 2. **Linny** builds both hands-off plans (`plans/`).
 3. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
    the Linux ISO hand-over paragraph (D22), house style by Commela.
-4. **Release 1.0.1** (the human said go, 2026-12-13): `merge-release` as
-   1.0.1 (v1.0.0 is released and immutable, but was never on the Gallery),
-   then the consultant runs `-WhatIf` and the human publishes:
+4. **Publish 1.0.1** (released 2026-12-13, PR #2; `-WhatIf` passed). The
+   human publishes:
    `powershell.exe -NoProfile -File .\ozo-publish-powershell.ps1 -Name OZO-Lab-Customize-ISOs -NugetKeySecretName PSGalleryApiKey`
    from OZO-Publish-PowerShell (its JSON already says 1.0.1), then
    `-VerifyOnly`. The old name `ozo-ad-lab-customize-isos` gets a "moved"
