@@ -141,7 +141,7 @@ With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key
 - Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept.
 - If the file can't be used, the script builds nothing, not even the Windows ISOs, and exits with `1`.
 - If a Linux ISO already exists, the script doesn't build it, names the file to delete and exits with `1`.
-- The first time, sign in with `ssh -t`, because `root` must choose a new password.
+- Once the install has added your key, it locks root's password, so nobody can use the published one. Sign in with `ssh root@<address>` straight away; nothing asks for a password. The VM's console refuses every password until you run `passwd` over SSH and choose one.
 - To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again.
 - With `-AD` only, the parameter is ignored, and the script says so.
 

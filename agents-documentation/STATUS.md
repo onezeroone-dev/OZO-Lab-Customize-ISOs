@@ -31,9 +31,20 @@ None.
 
 ## Next steps
 
+0. **Must fix first (Linny, with Pshelly for the PowerShell; found 2026-12-12
+   on Hyper-V):** `ozo-lab-customize-isos.ps1` ~:1375, the AlmaLinux GRUB
+   `linuxefi` line has no network settings, so with no DHCP on `OZO Lab NAT`
+   (DC off) the installer can't resolve `repo.almalinux.org` and stops at
+   Anaconda's hub. Add `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none
+   nameserver=1.1.1.1` (tested by hand at the menu: installed with no
+   questions). Debian's line (~:1399) is fine. Add a test that fails on the
+   old line; Contesta reruns; the human rebuilds the AlmaLinux ISO. Also
+   explain, in a comment, the second initrd named `/boot/grub2/i386-pc/config.h`
+   on the `initrdefi` line (the ks/key overlay?).
+
 Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 
-1. **Finish the first install** (`FIRST-INSTALL.md`, above; ask the human
+1. **After step 0, install AlmaLinux once more** (Debian passed every check on 2026-12-12; the global `FIRST-INSTALL.md` has both rounds). Earlier text: **Finish the first install** (`FIRST-INSTALL.md`, above; ask the human
    before any ISO is booted), and record the results here. Linny's checks:
    both ISOs eject, boot order, Secure Boot, the refusal message on console 9
    in VMConnect, 80-column menu.
