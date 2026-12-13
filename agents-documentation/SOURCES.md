@@ -8,3 +8,4 @@
 | `~/Git/Orchestrator/claude/labs/ozo-ad-lab.md` | 2026-12-04 | The finished lab this build feeds | Current |
 | [OZO Lab Part II: Customize the Installer ISOs](https://onezeroone.dev/ozo-lab-part-ii-customize-the-installer-isos/) | not yet read | The manual steps this script automates; read in M1 | To read |
 | PSScriptAnalyzer 1.25.0 run (default rules) | 2026-12-04 | Baseline: 8 Information findings, nothing at Warning or Error | Current |
+| GPLv2 section 3 (repo `LICENSE`); GNU GPL FAQ `#InternalDistribution`; debian.org/trademark; almalinux.org/p/the-almalinux-os-trademark-usage-policy/; linuxfoundation.org/legal/the-linux-mark | 2026-12-13 | Read by Lawra: source or written offer when distributing outside the organisation; internal copies aren't distribution (FSF reading); AlmaLinux marks only on bit-for-bit copies; the three trademark sentences. Basis of D22 | Current |

@@ -210,6 +210,10 @@ Three things to tell them:
 
 The Windows ISOs contain Microsoft's evaluation software, so Microsoft's licence terms for it apply. Hand them only to people building the lab for the same organisation as you; anyone else should download the evaluation ISOs and build their own. Don't publish them.
 
+The Linux ISOs contain free software, such as the Linux kernel, under licences that include the GNU General Public License (GPL). With the lab's answer file and boot menu added, they're no longer official AlmaLinux or Debian images. Hand them over as you need within your own organisation; the [GPL FAQ's answer on distribution within an organisation](https://www.gnu.org/licenses/gpl-faq.html#InternalDistribution) doesn't count copies made within one organisation as distribution.
+
+Before you give the Linux ISOs to anyone outside your organisation, or publish them, check what the GPL requires, including source code or a written offer of it with each copy. Don't present them as official AlmaLinux or Debian releases; the distributions' trademark policies don't allow it. For anyone else, the simpler way is to build their own with this script, from the official ISOs.
+
 ## Reporting security problems
 To report a security problem in this script, see [SECURITY.md](SECURITY.md).
 
@@ -246,7 +250,7 @@ Copyright (C) 2025-2026 Andy Lievertz.
 This script is free software, released under the [GNU General Public License, version 2 only (GPL-2.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
 
 ## Trademarks
-Active Directory, Hyper-V, PowerShell, Windows and Windows Server are trademarks of the Microsoft group of companies. GitHub is a trademark of GitHub, Inc. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations; their names are used only to identify the software that the script works with or was built with.
+AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered trademark owned by Software in the Public Interest, Inc. Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Active Directory, Hyper-V, PowerShell, Windows and Windows Server are trademarks of the Microsoft group of companies. GitHub is a trademark of GitHub, Inc. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations; their names are used only to identify the software that the script works with or was built with.
 
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.

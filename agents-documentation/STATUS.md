@@ -1,6 +1,6 @@
 # Status: resume here
 
-Last handoff: 2026-12-12
+Last handoff: 2026-12-13
 
 `ozo-lab-customize-isos.ps1` **1.0.0** (unreleased; D12) builds the two
 Windows ISOs and the AlmaLinux and Debian ones, with an optional SSH public
@@ -30,8 +30,14 @@ Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 1. When the pinned ISOs next change, add tests for mutants P11 and P12
    ([LOG.md](LOG.md)).
 2. **Linny** builds both hands-off plans (`plans/`).
-3. **Lawra, before release:** handing customized Linux ISOs to others; the
-   README's Trademarks section names neither AlmaLinux, Debian nor Linux.
+3. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
+   the Linux ISO hand-over paragraph (D22), house style by Commela.
+4. **Release 1.0.0** (global STATUS step 8), after OZO-Lab v2.0.0: CHANGELOG
+   dates (rows read `2026-Dec-09`, provisional); fix this script's
+   `ScriptName` in OZO-Publish-PowerShell's JSON (still the old
+   `ozo-ad-lab-customize-isos.ps1`); `merge-release`. Publishes under the new
+   Gallery name; the old name gets a "moved" version (OVERVIEW.md release
+   step 3b, the human, 2026-12-13).
 
 Smaller, older:
 

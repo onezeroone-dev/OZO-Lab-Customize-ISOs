@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (consultant: pre-release legal pass; handoff)
+
+- Agents: the consultant, Lawra, Commela.
+- Lawra: AlmaLinux, Debian and Linux trademark lines added; a Linux paragraph at the end of the README's "Hand over the custom ISOs" (D22). Commela split it into two paragraphs and made the GPL FAQ link descriptive; Lawra confirmed the meaning holds.
+- Documentation only; README pure ASCII, CRLF; local links exist, the GPL FAQ anchor resolves. No test reads this README.
+
 ## 2026-12-12 (consultant: session summary and handoff)
 
 - Agents: the consultant, Linny (two copies), Pshelly, Contesta, Commela.

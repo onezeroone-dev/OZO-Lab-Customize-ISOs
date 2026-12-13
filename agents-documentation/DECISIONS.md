@@ -138,3 +138,10 @@ supersedes the old one, and note that in the old entry.
 - **Decision (Linny; the human kept the duplication, 2026-12-12):** the AlmaLinux GRUB line carries `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1`, because Anaconda brings the network up from the kernel line before it reads the kickstart's `network` line; without DHCP it couldn't reach the repo. Debian needs nothing: its installer reads the preseed in the initrd before `netcfg`.
 - **Alternative rejected:** read the address from OZO-Lab's kickstart at build time, so it's written once. That changes what the script does; a unit test instead fails if the two disagree.
 - **Revisit if:** the lab's address plan changes, or the kickstart lists more than one name server (the boot line takes one per `nameserver=`).
+
+## D22: Handing over the customized Linux ISOs (2026-12-13)
+
+- **Decision (Lawra's pre-release pass; the human, 2026-12-13):** the README says the Linux ISOs contain GPL software and are no longer official AlmaLinux or Debian images. Within your own organisation, hand them over as needed (the GPL FAQ: that isn't distribution). Outside it, check what the GPL requires, including source code or a written offer of it with each copy, and don't present them as official releases (the distributions' trademark policies don't allow it). For anyone else, the simpler way is to build their own with the script. Don't publish them.
+- **Why:** the ISOs carry the kernel, GRUB and installer binaries (GPLv2 section 3), and the distributions' installer artwork; AlmaLinux allows its marks only on bit-for-bit official copies. Operators who build ISOs for themselves see no extra step.
+- **Alternatives rejected:** no Linux note (the section said "give them to whoever installs the lab" with no limit); publishing the ISOs (would need source offers and replaced artwork, or permission from both projects).
+- **Revisit if:** the lab ever publishes ISOs, or the hand-over between roles crosses organisations.
