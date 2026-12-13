@@ -1,0 +1,229 @@
+# Session log
+
+Newest first. Use 3–6 lines per session.
+
+## 2026-12-13 (consultant: pre-release legal pass; handoff)
+
+- Agents: the consultant, Lawra, Commela.
+- Lawra: AlmaLinux, Debian and Linux trademark lines added; a Linux paragraph at the end of the README's "Hand over the custom ISOs" (D22). Commela split it into two paragraphs and made the GPL FAQ link descriptive; Lawra confirmed the meaning holds.
+- Documentation only; README pure ASCII, CRLF; local links exist, the GPL FAQ anchor resolves. No test reads this README.
+
+## 2026-12-12 (consultant: session summary and handoff)
+
+- Agents: the consultant, Linny (two copies), Pshelly, Contesta, Commela.
+- Step 0 built (Linny), reviewed with no findings (Pshelly), audited green and sound with 14 mutants killed (Contesta, entry below). Commela updated the plan file's repo name and the README's archived sibling repo.
+- The human rebuilt the Linux ISOs twice (AlmaLinux alone, then both with OZO-Lab's final files); round 3 on a test VM and round 4 on the real lab VMs passed every check, both ISOs ejected (global FIRST-INSTALL.md).
+- The address in the boot line stays duplicated with OZO-Lab's kickstart, guarded by the test (the human, 2026-12-12).
+
+## 2026-12-12 (Linny: third Hyper-V install, AlmaLinux, STATUS step 1)
+
+- Agents: the consultant, Linny. ISO rebuilt by the human at 18:11 with the agents' key and the `ip=` line.
+- New test VM (block A), DC and twin off; no typing. Power-on 18:16:39 to SSH 18:25:25. The installer's kernel line had the `ip=` and `nameserver=` values; no repository errors in `packaging.log`.
+- Every check in the global `FIRST-INSTALL.md` passes (2, the refusal, not rerun). D24: the installer named LUN 0 `sdb` and the guard chose it. D25: `root L never`, no password-change prompt. Three cold restarts, SSH in 14 s each.
+- Cleaned up: test VM and disks removed, `known_hosts-test` deleted, twin running with its old host key and one checkpoint.
+
+## 2026-12-12 (Contesta audits step 0: green and sound)
+
+- Agents: the consultant, Contesta. Audited the uncommitted step-0 diff.
+- Official run: 381/381 on 7.6.11 and 5.1.26100 (Pester 6.2.0), exit 0, none skipped (OZO-Lab beside, with another teammate's uncommitted edits, read only), PSSA 1.25.0: 0. **Green and sound.**
+- Mutants, `LinuxClasses.Tests.ps1` on 7, in a temp copy with OZO-Lab's build folders copied beside it; all 14 killed. Menu: N2 gateway .254, N3 no `nameserver=`, N4 mask /16, N5 address .30, N6 `dhcp` for `none`, N7 name server 8.8.8.8 (5 failures each); N8 `ip=` only with a key (4), N9 only without (3), N10 after `quiet` (3). Kickstart copy: K1 gateway, K2 no `--nameserver`, K3 address, K4 the line twice, K5 commented out (1 each, the drift test only).
+- Notes, nothing to close: the drift test skips without OZO-Lab (Pshelly checked), maps one name server only (a comma list in the kickstart would demand a `nameserver=` dracut doesn't take: Linny, if that ever changes); whether the installer really gets on the network is shown only by the human's test at the menu and the coming rebuild and install.
+
+## 2026-12-12 (Linny: AlmaLinux installer network, STATUS step 0)
+
+- Agents: the consultant, Linny.
+- AlmaLinux `linuxefi` line: added `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1` (same values as OZO-Lab's kickstart `network` line). Comments added for it and for the `config.h` initrd.
+- Tests: two exact-menu cases updated, three new (the parameters with and without a key; the values match the kickstart's `network` line, skipped without OZO-Lab). 381/381 on 7 and 5.1, exit 0, PSSA 0. Not yet audited by Contesta.
+- Mutant N1, the old `linuxefi` line, LinuxClasses only on 7: killed, 5 failures (the two exact-menu cases and the three new tests).
+- Pshelly reviewed it: no must or should fix, nothing changed. Plain `-match` with `$Matches` is right (`Should -Match` doesn't set the test's `$Matches`, checked on 7). Skip checked in a copy with no OZO-Lab beside it: both OZO-Lab tests skip with the reason. Comment edits in the kickstart can't break it (`^network ` skips `#` lines). 381/381 on 7 and 5.1, PSSA 0.
+
+## 2026-12-10 (Contesta audits D18; documentation; Linux ISOs built for real)
+
+- Agents: the consultant, Contesta, Commela.
+- Contesta: 378/378 on 7.6.10 and 5.1, PSSA 0, **green and sound**, nothing to close.
+- Killed: C1 `OzoISO`'s `$ConfirmPreference` line removed; C2 `OzoLinuxISO`'s removed; C3 moved into `Main`; C4 added to `Main` too; C7 `ConfirmImpact` High; C8 "Medium"; C9 a declined ISO sets `ExitCode` 1; C10 a second prompt per Linux ISO; C11 the preference back to Low in `Finally`; S1 Downloads outside the TestDrive (by the guard); S2 the lab folder outside the TestDrive (but it wrote there first: the guard checks Downloads only).
+- Survived, not worth a test: C5 and C12, `OzoISO`'s line moved after or inside `ValidateISO` (shows only with `-Confirm` and an ISO that already exists); C6 `$script:` scope (looks equivalent).
+- Commela: D18's comments, help and README tightened. D20 recorded: the human accepted D16 F2 again.
+- Both Linux ISOs built for real, elevated, with a key; their first install is under way.
+
+## 2026-12-10 (Pshelly: -Confirm asks once per ISO)
+
+- Agents: the consultant, Pshelly.
+- D18 built: `$ConfirmPreference = "None"` in both ISO constructors. D19 recorded. D16 F2's question left open.
+- 11 new tests, real prompts in a child process; 7 fail on the old code, on 7 and 5.1. Help, README and CHANGELOG corrected.
+- 378/378 on 7 and 5.1, exit 0, PSSA 0. Not yet audited by Contesta.
+
+## 2026-12-10 (handoff)
+
+- Agents: the consultant, Pshelly, Contesta, Linny, Commela, PaulBlart.
+- The human's answers built, audited and documented (entries below). PaulBlart also checked SECURITY.md. New questions are in the global STATUS.md.
+
+## 2026-12-10 (Contesta: Pshelly's small fixes green and sound)
+
+- Agents: the consultant, Contesta. Audited only what changed since 365.
+- Official run: 367/367 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0. The real Downloads was the same before and after.
+- 18 mutants, the whole suite each, on 7 and on 5.1, temp copies: all killed on both, each by the test meant for it.
+- `TestSidFormat`: T6 (survived before) an apostrophe allowed anywhere, T6b at the end, T6c any one character at the end.
+- `CopyISO`: C1 no error (the old code), C2 "with error" and nothing after it, C3 the folder not named in "is empty", C4 an empty volume not noticed, C5 failure returned as success. `MoveWIM`: M1 no error (the old code), M2 as C2, M3 the paths swapped, M4 as C5, M5 the error silenced.
+- Test guard (mutated in the tests): V1 the old condition, V2 no "\" after the TestDrive, V3 never throws, V4 `-And` for `-Or`, V5 the folder not named.
+
+## 2026-12-10 (Pshelly: Commela's four small findings)
+
+- Agents: the consultant, Pshelly.
+- `CopyISO` and `MoveWIM` messages now end " with error ..."; `OzoISO`'s unused `Proceed`, `Validates` and `sourceIndex` removed; `ExportImage`'s append check kept, with a comment saying when it can fire (a No under `-Confirm`).
+- The test guard always throws without `OZOTestRoot`, UNC paths too. One new test, three extended; all four fail on the old code.
+- 367/367 on 7 and 5.1, exit 0, PSSA 0.
+
+## 2026-12-10 (Commela: full documentation pass)
+
+- Agents: the consultant, Commela.
+- README: "What the script does" reordered (Windows, then Linux) and its long safeguards section split up; two passages that assumed only Windows ISOs fixed (prerequisites, older lab folders); says an ISO already in *Downloads* is skipped by name, unchecked. Removed a false claim: that an `install.wim` left in a build folder stops the build (the ISO's overwrites it in staging).
+- Script: about 85 comments added or reworded, help extended; code tokens identical before and after (parser comparison), except the help and comments. SECURITY.md: Windows Firewall and Remote Desktop are named as the AD VMs' only.
+- KNOWLEDGE, agents README, PLAN and SOURCES cleared of entries about 1.0.x. 366/366 on 7 and 5.1, exit 0.
+
+## 2026-12-10 (Contesta: desktop-account tests green and sound)
+
+- Agents: the consultant, Contesta.
+- Official run: 365/365 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0. The guards hold: the real Downloads (names, sizes, times, ACLs, streams) was the same before and after, and the mutants also ran with a throwaway `%USERPROFILE%`.
+- 57 mutants on 7, the whole suite each, temp copies: 50 killed, 7 survived. All 18 earlier ones now die, on 5.1 too: H16 H17 H17b H18 H18b H18c H20 H20b H20c H21-H24 H26-H29 H32.
+- Wrong queries, which the strict fakes' throws hide: all die. Q1 profile filter unquoted, Q2 wrong profile class, Q3 wrong process class, Q4 session 0, Q4b OR for AND, Q5 the running account's profile, plus H26-H28. Q6 no `-WhatIf:$false`, Q7 no `-Confirm:$false`.
+- Other kills: Q8 wrong explorer.exe folder, Q9 Desktop for Downloads, Q11 only ReturnValue 5 refused, Q12 SID unchecked, Q14 operator not set when unknown, Q16 warning logged as information, Q17 only the first owner kept, Q19 folder found but not used.
+- `TestSidFormat`, killed: T1 `$` for `\z`, T2 no `\A`, T3 no end, T4 `\Z`, T5 `(?m)^...$`, T7 `[^']+`, T8 always true, T9 always false, T12 only `S-1-5-21-`, T13 `[\w\s-]`, T14 `.+`, T15 `(?m)...$`. On 5.1 T1-T5, T15, Q6 and Q7 die too.
+- Guards: G1 and G5 (a Downloads outside the TestDrive), G2 (main run even when dot-sourced) stop at `OZO TEST GUARD`; G4 (the guard turned off in the tests) is killed by its own test.
+- Survived: T6 an apostrophe allowed in a SID, T10 no `S-1-` prefix, T11 `S-1-` alone (T6 is worth one more case, an owner `S-1-5-18'`; the other two are harmless). Equivalent: Q10 no `Count -eq 0`, Q13 `GetDownloadsDirectory`'s second SID check gone, Q15 no empty-path check, Q18 no null-owner check.
+
+## 2026-12-10 (desktop-account tests, and the real Downloads guarded)
+
+- Agents: the consultant, Pshelly.
+- 17 new tests. `TestSidFormat` now uses `\A...\z`, so a SID with a newline after it is refused; `TestISOName`'s comment corrected. Not audited yet.
+- 26 mutants, on 7, temp copies, only the Describes concerned: all killed. H16 H17 H17b H18 H18b H18c H20 H20b H20c H21 H22 H23 H24 H26 H27 H28 H29 H32 H33. New: S1-S3, `TestSidFormat` without `\z` (`$` instead), without `\A`, without an end; G1 the real profile folder for `%USERPROFILE%`; G2 main run even when dot-sourced; G3 H29 with the child's fake CIM commands gone; G4 (in the tests) the guard turned off. G1-G3 stopped at `OZO TEST GUARD`.
+- H29 survived once the child's real lookup was gone (that leak was all that killed it); a new test kills it. H18d and H31 (equivalent) and H19 (invalid) left alone.
+
+## 2026-12-10 (Contesta: D17 and -WhatIf sound, desktop-account gaps)
+
+- Agents: the consultant, Contesta.
+- Official run: 348/348 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0. The 12 new tests and the changed ones are sound.
+- 58 mutants, on 7: 39 killed, 19 survived. All 31 of D17's, `-WhatIf`'s and the hidden junctions' die (E01-E18, G01-G06); on 5.1 E06 (`Test-Path -PathType Container` for the attributes) survives, so no test shows the dangling-link reason given in `TestISOName`'s comment.
+- **Survived, all in the desktop-account lookup (older code):** H16 explorer.exe path compared case-sensitively (the real one is `Explorer.EXE`), H17 a foreign explorer.exe makes the account unknown, H17b it ends the search, H18 an unreadable owner skipped, H18b the owners found before it kept, H18c ReturnValue ignored, H20 Downloads needn't exist, H20b it may be a file, H20c `-Path` for `-LiteralPath`, H21 desktop account's name not translated, H22 two-account advice dropped, H23 lookup failure not caught, H24 owners found before a failure kept, H26 no SessionId in the process filter, H27 `GetOwner` for `GetOwnerSid`, H28 no name in the process filter, H32 profile query failure not caught; equivalent: H18d, H31.
+- Killed: H18e SID not checked before use, H25 null path trusted, H29 running account treated as another, H30 an account counted twice, H33 wrong profile filter, H34 one account named, H35 SID pattern unanchored, H36 any explorer.exe trusted. Invalid: H19.
+- H29 died only because the `-File` tests' child process does the **real** desktop lookup: it reached the real Downloads and called `Unblock-File` on the two Windows ISOs there (no mark on either afterwards; sizes and times unchanged).
+
+## 2026-12-10 (folders with an ISO's name, -WhatIf, small tests)
+
+- Agents: the consultant, Pshelly.
+- The human answered the last open questions (D16, D17). Built D17 and the `-WhatIf` desktop-account fix; 12 new tests, 348/348 on 7 and 5.1, PSSA 0. The tests now use well-known SIDs and `$PesterBoundParameters`.
+- Against the old script, 10 of the 12 fail, on both; the two hidden-junction tests fail without `-Force` in `FindReparsePoint` (that script was never wrong). 9 mutants, on 7, all killed.
+
+## 2026-12-10 (Contesta's audit, and the tests she asked for)
+
+- Agents: the consultant, Contesta, Pshelly.
+- Contesta: green and sound at 322. 116 mutants, on 7 only: 71 killed, 45 survived. Pshelly added 14 tests and tightened others; no script change; 336/336 on 7 and 5.1. Not audited yet.
+- **Survived, now killed (16):** P05b P05c P06a P29a P29b P29d P30; K05 K07 K09; X05a X21 X29; I01; R18 R29. Pshelly rewrote these mutants from the descriptions, on 7.
+- **Survived, fine as they are (29):** ISO-structure guards, reachable only on an ISO other than the pinned one (add P11 and P12 cases when the pins next move): P08a P10a P10b P10c P11a P11b P11c P11d P12a P12b P12c P13 P16 P17 P21b. Equivalent or minor: P06b P09 P32; K03 K14 K15a K15b K15c K20 K26; X31; N01 N05; R31.
+
+## 2026-12-10 (kept ISOs, small fixes, security review)
+
+- Agents: the consultant, Pshelly (two copies), PaulBlart.
+- Pshelly built D15 and four small fixes; 300/300 on 7 and 5.1. 12 mutants of D15's code, all killed (writer checks, reparse and file checks, `Prepared`, both-places check, key remedy).
+- PaulBlart: 0 critical, 0 high, 1 medium (F1), 4 low. The human decided each (D16); F1, F4 and F5 are next.
+- None of the four OZO Lab repos holds the agents' public key, in files or history (checked).
+
+## 2026-12-10 (Linux ISOs built)
+
+- Agents: the consultant, Linny, Pshelly.
+- The human answered the plan's six questions. Pshelly renamed the script and built plan steps 1-3a (269/269 on 7 and 5.1); Linny rewrote "What the customizer writes".
+- The Windows ISOs renamed `OZO-AD-Lab-Windows-Client.iso` and `-Server.iso`. Nothing booted on Hyper-V.
+
+## 2026-12-09, evening (step 3a and countdown reviewed; Builds renamed)
+
+- Agents: the consultant, Pshelly, Linny, PaulBlart.
+- Step 3a: sound. Pshelly prototyped the key parser on 5.1 and 7; Linny's four nested installs work with and without a key (top-level `/ozo-root-keys.cfg`); PaulBlart: countdown fine once the guards are built (plan 3b). Six questions left for the human.
+- `Builds\Windows Client` and `Builds\Windows Server`; the old names still work. 101/101 on both editions. The old repo is archived and no longer cloned.
+
+## 2026-12-09, later (decisions made)
+
+- Agents: the consultant.
+- The human answered all nine questions: pinned versions, `-AD`/`-Linux`, `-LabPath`, opt-in relay and the rest (linux-isos plan, "Decisions"). The menu counts down 60 seconds, and Enter skips the wait.
+- Evidence that the stock ISOs ejected on Hyper-V: both DVD drives empty, and "File" ahead of the DVD in both boot orders. OZO-Linux-Lab-Install-VMs archived.
+
+## 2026-12-09 (new repo; Linux ISO plans)
+
+- Agents: the consultant, Linny, Pshelly, PaulBlart.
+- Created from OZO-AD-Lab-Customize-ISOs (D12). Linny's three plans; Pshelly prototyped the PowerShell ISO patching (sound, byte-identical on 5.1 and 7, under 6 s); PaulBlart: sound direction, no critical or high.
+- The human's idea: an optional public key path (plan step 3a). Nothing built yet; no tests run (no code changed).
+
+## 2026-12-08 (two-accounts test pinned; green and sound)
+
+- Agents: consultant, Pshelly, Contesta
+- Contesta: 98/98 but the two-accounts test used untranslatable SIDs (I1 SID-for-name, I2 no translation survived; an old gap). Pshelly switched to translatable SIDs with locale-safe expected names. Rerun: green and sound; I1-I7 and W1 killed.
+
+## 2026-12-08 (docs pass, D22 comments)
+
+- Agents: consultant, Commela, Contesta
+- Commela's docs pass; refusal message reworded (test updated); reparse-point checks commented as load-bearing after PaulBlart showed the operator can junction a build folder (Implement-Prerequisites D22). 98/98. Contesta's rerun in progress at handoff.
+
+## 2026-12-08 (D9 built, D10, D11)
+
+- Agents: consultant, Pshelly, PaulBlart, Contesta
+- Pshelly built D9 staging and D11 (F1/F3); the human kept the boot prompt (D10). Contesta's gaps filled. Real build from staging produced both ISOs and the lab installed from them. 98/98.
+
+## 2026-12-07 (Contesta's audit gaps)
+
+- Agents: Pshelly
+- Tests only: a staging folder that reads back not admin-only is refused (nothing mounted, staging removed, exit 1); the move to Downloads is asserted without `-Force`. Each kills its mutant. 98/98 on 7 and 5.1.
+
+## 2026-12-07 (PaulBlart F1, F3; D11)
+
+- Agents: Pshelly
+- ISO gets its protected ACL in `ISO\` before the move; no by-path ACL/unblock after it; Downloads reparse-point refusal. Desktop account: only `%SystemRoot%\explorer.exe`, refuse on several accounts. GetOtherWriters mask now tested bit by bit.
+- 97/97 on 7 and 5.1; 11 new tests fail on the old script. Not pushed.
+
+## 2026-12-07 (D9 built, worktree `operator-access`)
+
+- Agents: Pshelly
+- Built D9 in a worktree: staging in `Mount`, robocopy, reparse refusals, operator's Downloads, legacy warning. 16 new unit tests, 3 new Live tests. `mountvol /D` on a junction unconfirmed (unelevated: Access is denied, exit 1, nothing changed). Not merged or pushed.
+
+## 2026-12-07 (Mount folder, D8; build test)
+
+- Agents: consultant, Pshelly, PaulBlart
+- First build-test run: both ISOs reached oscdimg, which failed with "Access is denied" on `Builds\<X>\Autounattend.xml` (probably the hand-fill `icacls`, see Implement-Prerequisites KNOWLEDGE.md). The human approved D8's sub-folders and fail-on-missing-Mount. PaulBlart's operator-access design became D9 (item 1 open).
+- Added `.gitattributes` (`* text=auto eol=crlf`) and renormalised, in its own commit.
+- The human decided the evaluation ISOs mount in `Mount`, not to drive letters (D8). Pshelly built it with `Mount-DiskImage -NoDriveLetter` and mountvol, stale mount point cleanup and 11 unit tests (fail on the old code), plus a Live set. 50/50 on 7 and 5.1; PSSA 0. Live tests not yet run elevated.
+
+## 2026-12-05 (OZO Lab rework, phase 2 step 4: Contesta's audit)
+
+- Agents: consultant, Contesta, Pshelly, Commela
+- Contesta audited the suite: no test checked which edition is exported (proven by swapping indexes). Pshelly added it and five failure-path tests, fixed the Unblock-File handling (D7, the human's call) and bracket paths (`-LiteralPath`), and gave the messages the exact `Unblock-File` command.
+- Commela reviewed comments, help, README and CHANGELOG. Contesta's final official run: green and sound, 39/39 on 7 and 5.1.
+- The human chose a build test from the local `development` branches before any release, with `C:\ozo-lab` hand-filled from a local `git archive` of OZO-Lab (global OVERVIEW.md, "Build test before release").
+
+## 2026-12-05 (OZO Lab rework, phase 2 step 4)
+
+- Agents: consultant, Commela, Pshelly, Lawra, PaulBlart
+- Commela rewrote the README (the customization operator's last step, ending in the ISO hand-over), CHANGELOG 1.1.0, help and comments. She found a rerun exited 1; the human chose skip and exit 0 (D6), and Pshelly built it with 4 tests (29/29).
+- Lawra added the `.NOTES` licence paragraph and SECURITY.md (PaulBlart reviewed); the human chose same-organisation hand-over wording. Write-up links now use `ozo-lab-part-*`. The onboarding plan was marked superseded.
+
+## 2026-12-05 (OZO Lab rework, phase 2 step 3a)
+
+- Agents: consultant, Pshelly
+- 1.1.0 (D5): `.AUTHOR` onezeroone.dev, ISO dismounted after failures, no appending to a leftover `install.wim`, exit 1 on failure, `#Requires` OZOLogger 1.1.0 only. 25/25 on 7 and 5.1.
+
+## 2026-12-05 (OZO Lab rework, phase 2 step 1)
+
+- Agents: consultant, Pshelly
+- Pshelly made the `C:\ozo-lab` default with fallback, real `-WhatIf`, the oscdimg exit check and quoting, and the first Pester suite: 14/14 on 7.6.10 and 5.1; PSSA 0.
+- The human chose 2.0.0, the remaining defect fixes and the onezeroone.dev author address (D2-D4).
+
+## 2026-12-05 (OZO Lab rework, phase 1)
+
+- Agents: consultant, Pshelly, Dinny, Commela, Lawra, Contesta
+- The human decided the OZO Lab rework (merges, "OZO Lab" naming, frozen old Gallery names, OZO-AD-Lab renamed OZO-Lab at release); see `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`.
+- Read-only phase 1 reviews of this repo; findings in `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`. Nothing in the repo changed.
+- STATUS.md rewritten for the rework.
+
+## 2026-12-04
+
+- Agents: consultant, Pshelly
+- Onboarded the repo: read the README, CHANGELOG and script; ran a PSScriptAnalyzer and parser baseline (clean apart from trailing whitespace).
+- Created `agents-documentation/` and the onboarding plan; recorded early findings (`-WhatIf` not honoured, `oscdimg` exit code ignored, unquoted paths, partial-failure leftovers) in KNOWLEDGE.md.
+- No code or project docs changed. No test suite exists (critical).
