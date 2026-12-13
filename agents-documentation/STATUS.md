@@ -33,9 +33,8 @@ Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 3. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
    the Linux ISO hand-over paragraph (D22), house style by Commela.
 4. **Release 1.0.0** (global STATUS step 8), after OZO-Lab v2.0.0: CHANGELOG
-   dates (rows read `2026-Dec-09`, provisional); fix this script's
-   `ScriptName` in OZO-Publish-PowerShell's JSON (still the old
-   `ozo-ad-lab-customize-isos.ps1`); `merge-release`. Publishes under the new
+   dates and the JSON's `ScriptName` done (2026-12-13); next `merge-release`
+   as 1.0.0, then the human publishes. Publishes under the new
    Gallery name; the old name gets a "moved" version (OVERVIEW.md release
    step 3b, the human, 2026-12-13).
 
@@ -46,7 +45,6 @@ Smaller, older:
 - **Elevated Live set** (`Invoke-Pester -Path .\Tests\Live -Output Detailed`).
 - **`TestEntry`'s comment** (in `OzoISOBase`): left as it is until an elevated
   check of what `Test-Path` does with a mount point whose image is gone.
-- **At release:** CHANGELOG dates, `merge-release`.
 
 ## Done but unverified
 
