@@ -2,6 +2,17 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (1.0.1: Gallery description limit; handoff)
+
+- Agents: the consultant, Contesta.
+- The Gallery refused 1.0.0: `400 (A package's Description property may not be more than 4000 characters long.)`; the help's `.DESCRIPTION` was 5573 characters. Moved its detailed paragraphs to `.NOTES` (now 1394), `.VERSION` 1.0.1, CHANGELOG row, D23.
+- New unit test "has a help description short enough for the PowerShell Gallery" (`Ast.GetHelpContent()`); it fails on the v1.0.0 text (5573). Consultant: 382/382 on 7 and 5.1, exit 0. Contesta's official run: 382/382 on 7.6.11 and 5.1, exit 0, PSSA 0, **green and sound**; the new test counts what `Test-ScriptFileInfo` counts; code below the help byte-identical to v1.0.0. No mutants this run.
+
+## 2026-12-13 (merge-release 1.0.0)
+
+- Agents: the consultant.
+- Squash-merged PR #1 (a258e6a); released v1.0.0 (immutable): https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.0.0. `development` rebuilt from `main`. Next: the human signs and publishes (OZO-Publish-PowerShell).
+
 ## 2026-12-13 (consultant: pre-release legal pass; handoff)
 
 - Agents: the consultant, Lawra, Commela.

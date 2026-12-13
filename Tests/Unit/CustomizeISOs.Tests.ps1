@@ -130,8 +130,14 @@ Describe "Script file" {
     It "parses without errors" {
         $script:ParseErrors | Should -BeNullOrEmpty
     }
-    It "has version 1.0.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
-        $script:Text | Should -Match '\.VERSION 1\.0\.0'
+    It "has a help description short enough for the PowerShell Gallery, which refuses one over 4000 characters" {
+        $Description = $script:Ast.GetHelpContent().Description
+        $Description | Should -Not -BeNullOrEmpty
+        $Description.Trim().Length | Should -BeLessThan 4000
+    }
+
+    It "has version 1.0.1, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
+        $script:Text | Should -Match '\.VERSION 1\.0\.1'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
         $script:Text | Should -Match ([Regex]::Escape('.COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).'))

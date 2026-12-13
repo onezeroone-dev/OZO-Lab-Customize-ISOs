@@ -2,6 +2,7 @@
 
 |Date|Version|Comment|
 |----|-------|-------|
+|2026-Dec-13|1.0.1|Fixed: the help's description is short enough for the PowerShell Gallery, which refused 1.0.0 because the description was over 4000 characters. The detailed description of how the ISOs are built and saved is now in the help's notes (`Get-Help ozo-lab-customize-isos -Full`). The script works exactly as 1.0.0 did.
 |2026-Dec-13|1.0.0|Initial release. Replaces `ozo-ad-lab-customize-isos` 1.0.1, and also builds `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso` for the Linux lab. With neither `-AD` nor `-Linux`, or with both, it builds all four ISOs; `-AD` alone builds the two Windows ISOs that the earlier script built.|
 |2026-Dec-13|1.0.0|Added: `-PublicKeyPath` adds an SSH public key for root to the Linux ISOs. With `-AD` only, it's ignored, and the script says so.|
 |2026-Dec-13|1.0.0|Changed from the earlier script: the Windows ISOs are named `OZO-AD-Lab-Windows-Client.iso` and `OZO-AD-Lab-Windows-Server.iso`, and are built from `Builds\Windows Client` and `Builds\Windows Server`. A lab folder that has only the earlier names, `Builds\Client` and `Builds\Server`, still works.|
