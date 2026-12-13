@@ -26,7 +26,7 @@ Approved plans are kept in [plans/](plans/), named
 - [../README.md](../README.md): user-facing description, parameters and examples.
 - [../CHANGELOG.md](../CHANGELOG.md): release history (version 1.0.0, not yet released).
 - [../ozo-lab-customize-isos.ps1](../ozo-lab-customize-isos.ps1): the script, with comment-based help and `PSScriptInfo`.
-- Sibling repos (all in `~/Git/Orchestrator/`): OZO-Lab (the `Builds/` content that goes into the ISOs), OZO-Lab-Implement-Prerequisites (the previous step, and the installation operator's first), OZO-Lab-Create-VMs (which uses the ISOs), OZO-AD-Lab-Install-VMs.
+- Sibling repos (all in `~/Git/Orchestrator/`): OZO-Lab (the `Builds/` content that goes into the ISOs), OZO-Lab-Implement-Prerequisites (the previous step, and the installation operator's first), OZO-Lab-Create-VMs (which uses the ISOs). OZO-AD-Lab-Install-VMs, once listed here, was archived on 2026-12-12: an abandoned concept, private and never published.
 - Lab notes shared across projects: `ozo-ad-lab.md` and `ozo-linux-lab.md` in `~/Git/Orchestrator/claude/labs/`.
 
 ## Contributors

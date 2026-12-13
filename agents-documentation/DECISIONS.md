@@ -132,3 +132,9 @@ supersedes the old one, and note that in the old entry.
 - **What was new (PaulBlart, inferred, not tested):** the ISO gets the operator's Full Control (D11) before the move and keeps it, so a won race leaves a file in an administrator-only folder that the operator can rewrite. Low, perhaps Medium where the operator is a standard user.
 - **Decision:** accepted. The operator keeps Full Control of the finished ISO.
 - **Why:** read-only would add friction for every operator, against a very unlikely attack. The rule is the OZO Lab `OVERVIEW.md`'s "Security against friction".
+
+## D21: AlmaLinux's installer gets its address on the boot line (2026-12-12)
+
+- **Decision (Linny; the human kept the duplication, 2026-12-12):** the AlmaLinux GRUB line carries `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1`, because Anaconda brings the network up from the kernel line before it reads the kickstart's `network` line; without DHCP it couldn't reach the repo. Debian needs nothing: its installer reads the preseed in the initrd before `netcfg`.
+- **Alternative rejected:** read the address from OZO-Lab's kickstart at build time, so it's written once. That changes what the script does; a unit test instead fails if the two disagree.
+- **Revisit if:** the lab's address plan changes, or the kickstart lists more than one name server (the boot line takes one per `nameserver=`).

@@ -11,5 +11,6 @@
 |2026-Dec-10|1.0.0|Added: a finished ISO that can't be saved in the *Downloads* folder is kept in the lab's `ISO` folder, and the next run saves it without building it again.|
 |2026-Dec-10|1.0.0|Added: a warning when an ISO that already exists in the *Downloads* folder is marked as downloaded from the internet or another computer, because the script didn't build or check it.|
 |2026-Dec-10|1.0.0|Changed from the earlier script: a folder in the *Downloads* folder with an ISO's name is a failure, instead of being taken for an ISO that already exists.|
+|2026-Dec-12|1.0.0|Fixed: the AlmaLinux ISO gives the installer the VM's static address (172.16.1.3, gateway 172.16.1.1, name server 1.1.1.1), so the install no longer stops at the installer's summary screen when the lab network has no DHCP.|
 |2026-Dec-09|1.0.0|Security: `Builds` is only read, through a staging folder that only administrators can change, and junctions and symbolic links are refused. The ISOs are saved in the *Downloads* folder of the account signed in to the desktop, with their own permissions. A lab folder on the network is refused.|
 |2026-Dec-09|1.0.0|Requires the OZOLogger 1.2.1 module, and no longer the OZO module.|

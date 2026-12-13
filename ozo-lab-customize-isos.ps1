@@ -1362,6 +1362,8 @@ Class OzoLinuxISO : OzoISOBase {
                 MenuCount    = 2
                 MenuPaths    = @{ Primary = @("EFI","BOOT","GRUB.CFG;1"); Joliet = @("EFI","BOOT","grub.cfg") }
                 ArchivePaths = @{ Primary = @("BOOT","GRUB2","I386_PC","CONFIG.H;1"); Joliet = @("boot","grub2","i386-pc","config.h") }
+                # ip= and nameserver= give the installer the address the kickstart gives the VM, so it reaches the repositories when OZO Lab NAT has no DHCP (the AD lab's domain controller is off)
+                # initrdefi loads two RAM disks, which the kernel unpacks into one: the installer's, then the archive with ks.cfg and any key file, which the ISO lists under the name of config.h, a GRUB header for building BIOS modules that nothing reads
                 Menu         = @(
                     "set default=0",
                     "set timeout_style=menu",
@@ -1372,7 +1374,7 @@ Class OzoLinuxISO : OzoISOBase {
                     "set gfxpayload=keep",
                     "search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'",
                     "menuentry 'Erase disk and install OZO Linux Lab AlmaLinux (turn VM off to stop)' {",
-                    "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg<ROOTKEY> quiet",
+                    "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1<ROOTKEY> quiet",
                     "`tinitrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h",
                     "}"
                 )

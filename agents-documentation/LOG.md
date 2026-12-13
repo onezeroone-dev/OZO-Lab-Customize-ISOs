@@ -2,6 +2,35 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-12 (consultant: session summary and handoff)
+
+- Agents: the consultant, Linny (two copies), Pshelly, Contesta, Commela.
+- Step 0 built (Linny), reviewed with no findings (Pshelly), audited green and sound with 14 mutants killed (Contesta, entry below). Commela updated the plan file's repo name and the README's archived sibling repo.
+- The human rebuilt the Linux ISOs twice (AlmaLinux alone, then both with OZO-Lab's final files); round 3 on a test VM and round 4 on the real lab VMs passed every check, both ISOs ejected (global FIRST-INSTALL.md).
+- The address in the boot line stays duplicated with OZO-Lab's kickstart, guarded by the test (the human, 2026-12-12).
+
+## 2026-12-12 (Linny: third Hyper-V install, AlmaLinux, STATUS step 1)
+
+- Agents: the consultant, Linny. ISO rebuilt by the human at 18:11 with the agents' key and the `ip=` line.
+- New test VM (block A), DC and twin off; no typing. Power-on 18:16:39 to SSH 18:25:25. The installer's kernel line had the `ip=` and `nameserver=` values; no repository errors in `packaging.log`.
+- Every check in the global `FIRST-INSTALL.md` passes (2, the refusal, not rerun). D24: the installer named LUN 0 `sdb` and the guard chose it. D25: `root L never`, no password-change prompt. Three cold restarts, SSH in 14 s each.
+- Cleaned up: test VM and disks removed, `known_hosts-test` deleted, twin running with its old host key and one checkpoint.
+
+## 2026-12-12 (Contesta audits step 0: green and sound)
+
+- Agents: the consultant, Contesta. Audited the uncommitted step-0 diff.
+- Official run: 381/381 on 7.6.11 and 5.1.26100 (Pester 6.2.0), exit 0, none skipped (OZO-Lab beside, with another teammate's uncommitted edits, read only), PSSA 1.25.0: 0. **Green and sound.**
+- Mutants, `LinuxClasses.Tests.ps1` on 7, in a temp copy with OZO-Lab's build folders copied beside it; all 14 killed. Menu: N2 gateway .254, N3 no `nameserver=`, N4 mask /16, N5 address .30, N6 `dhcp` for `none`, N7 name server 8.8.8.8 (5 failures each); N8 `ip=` only with a key (4), N9 only without (3), N10 after `quiet` (3). Kickstart copy: K1 gateway, K2 no `--nameserver`, K3 address, K4 the line twice, K5 commented out (1 each, the drift test only).
+- Notes, nothing to close: the drift test skips without OZO-Lab (Pshelly checked), maps one name server only (a comma list in the kickstart would demand a `nameserver=` dracut doesn't take: Linny, if that ever changes); whether the installer really gets on the network is shown only by the human's test at the menu and the coming rebuild and install.
+
+## 2026-12-12 (Linny: AlmaLinux installer network, STATUS step 0)
+
+- Agents: the consultant, Linny.
+- AlmaLinux `linuxefi` line: added `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1` (same values as OZO-Lab's kickstart `network` line). Comments added for it and for the `config.h` initrd.
+- Tests: two exact-menu cases updated, three new (the parameters with and without a key; the values match the kickstart's `network` line, skipped without OZO-Lab). 381/381 on 7 and 5.1, exit 0, PSSA 0. Not yet audited by Contesta.
+- Mutant N1, the old `linuxefi` line, LinuxClasses only on 7: killed, 5 failures (the two exact-menu cases and the three new tests).
+- Pshelly reviewed it: no must or should fix, nothing changed. Plain `-match` with `$Matches` is right (`Should -Match` doesn't set the test's `$Matches`, checked on 7). Skip checked in a copy with no OZO-Lab beside it: both OZO-Lab tests skip with the reason. Comment edits in the kickstart can't break it (`^network ` skips `#` lines). 381/381 on 7 and 5.1, PSSA 0.
+
 ## 2026-12-10 (Contesta audits D18; documentation; Linux ISOs built for real)
 
 - Agents: the consultant, Contesta, Commela.

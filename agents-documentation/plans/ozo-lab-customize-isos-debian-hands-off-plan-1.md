@@ -29,7 +29,7 @@ with 0 left in the volume group (**Verified** on the installed VM). It's now
 `36 GB`: at least the volumes' 35,000 MB, or the install stops at a hidden
 question, and less than the group's free space, or the bug returns. The
 checker fails a size that fills the group, and the self-test has the old
-setting as a case. The same rule is in ozo-preseed-library. Results of the
+setting as a case. The same rule is in OZO-Preseed-Library. Results of the
 nested install are in "Evidence".
 
 ## Required

@@ -307,7 +307,7 @@ Describe "The table of Linux ISOs" {
             "set gfxpayload=keep",
             "search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'",
             "menuentry 'Erase disk and install OZO Linux Lab AlmaLinux (turn VM off to stop)' {",
-            "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg quiet",
+            "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1 quiet",
             "`tinitrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h",
             "}",
             ""
@@ -322,7 +322,7 @@ Describe "The table of Linux ISOs" {
             "set gfxpayload=keep",
             "search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'",
             "menuentry 'Erase disk and install OZO Linux Lab AlmaLinux (turn VM off to stop)' {",
-            "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ozo.rootkey=1 quiet",
+            "`tlinuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-3-x86_64-dvd inst.ks=file:/ks.cfg ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1 ozo.rootkey=1 quiet",
             "`tinitrdefi /images/pxeboot/initrd.img /boot/grub2/i386-pc/config.h",
             "}",
             ""
@@ -364,6 +364,26 @@ Describe "The table of Linux ISOs" {
     }
     It "finds AlmaLinux's files by the volume label in its own menu" {
         [System.Text.Encoding]::ASCII.GetString([OzoLinuxISO]::GetMenu($script:Definitions[0], $false)) | Should -MatchExactly "(?m)^search --no-floppy --set=root -l 'AlmaLinux-10-3-x86_64-dvd'$"
+    }
+    It "gives AlmaLinux's installer a static address and name server, <Case>, because OZO Lab NAT has no DHCP when the domain controller is off" -ForEach @(
+        @{ Case = "with no key"; HasKey = $false }
+        @{ Case = "with a key"; HasKey = $true }
+    ) {
+        [System.Text.Encoding]::ASCII.GetString([OzoLinuxISO]::GetMenu($script:Definitions[0], $HasKey)) | Should -MatchExactly "(?m)^\tlinuxefi /images/pxeboot/vmlinuz .* ip=172\.16\.1\.3::172\.16\.1\.1:255\.255\.255\.0:::none nameserver=1\.1\.1\.1( |$)"
+    }
+    It "gives AlmaLinux's installer the address, gateway, mask and name server of the kickstart's network line" {
+        $Kickstart = Join-Path -Path (Split-Path -Path $script:ScriptPath -Parent) -ChildPath "..\OZO-Lab\Builds\AlmaLinux\ozo-linux-lab-almalinux-10-vm.cfg"
+        # Determine if OZO-Lab isn't beside this repository
+        If ((Test-Path -LiteralPath $Kickstart) -eq $false) { Set-ItResult -Skipped -Because "the OZO-Lab repository isn't beside this one"; return }
+        $Network = @([System.IO.File]::ReadAllLines($Kickstart) | Where-Object { $_ -match "^network " })
+        $Network.Count | Should -Be 1
+        $Settings = @{}
+        ForEach ($Name in @("ip","gateway","netmask","nameserver")) {
+            $Network[0] -match ("--" + $Name + "=(\S+)") | Should -BeTrue -Because ("the network line sets --" + $Name)
+            $Settings[$Name] = $Matches[1]
+        }
+        $Expected = " ip=" + $Settings.ip + "::" + $Settings.gateway + ":" + $Settings.netmask + ":::none nameserver=" + $Settings.nameserver + " "
+        [System.Text.Encoding]::ASCII.GetString([OzoLinuxISO]::GetMenu($script:Definitions[0], $false)).Contains($Expected) | Should -BeTrue
     }
     It "uses build files that OZO-Lab has, in their folders, ready for the installers" {
         $Builds = Join-Path -Path (Split-Path -Path $script:ScriptPath -Parent) -ChildPath "..\OZO-Lab\Builds"
