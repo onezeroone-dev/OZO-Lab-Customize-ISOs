@@ -1005,7 +1005,7 @@ Describe "ozo-lab-customize-isos" {
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to create the staging folder .* with error it isn't restricted to administrators"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to create the staging folder .* with error it isn't restricted to administrators"
             # The message names the owner too, because a non-admin owner can change the permissions (Commela, 1.0.2)
-            Get-LogText | Should -Match "or isn't owned by Administrators or SYSTEM \(an owner can change its permissions"
+            Get-LogText | Should -Match "or isn't owned by Administrators or SYSTEM \(any other owner could change its permissions\)"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" }
             $global:LASTEXITCODE | Should -Be 1

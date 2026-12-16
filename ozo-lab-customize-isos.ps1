@@ -248,12 +248,12 @@ Class Main {
             # Other accounts can change it; warn
             $this.ozoLogger.Write(($this.labDirectory + " can be changed by " + ($Writers -join ", ") + ", not only by administrators and the operator, so another account could change the answer files and build scripts that go into the ISOs. To build from a folder that only administrators can change, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab, and copy your changes into its Builds folder."),"Warning")
         }
-        # Determine if accounts other than administrators and the operator can change the Mount folder, as they can in a C:\ozo-ad-lab from earlier versions, where it inherits the drive's permissions; warn, but keep building, for backwards compatibility (an accepted risk, D25)
+        # Determine if accounts other than administrators and the operator can change the Mount folder, as they can in a C:\ozo-ad-lab from earlier versions; warn, but keep building, for backwards compatibility (an accepted risk, D25)
         [String] $MountDirectory = Join-Path -Path $this.labDirectory -ChildPath "Mount"
         [String[]] $MountWriters = [Main]::GetOtherWriters($MountDirectory,$OperatorSid)
         If ($MountWriters.Count -gt 0) {
             # Other accounts can change it; warn, naming the risk and the fix
-            $this.ozoLogger.Write(($MountDirectory + " can be changed by " + ($MountWriters -join ", ") + ", not only by administrators. Building anyway, but while an ISO is being built, another account on this computer could replace Mount with a junction or symbolic link and redirect this script's elevated writes and deletions to a folder of its choosing. To remove this risk, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab with a Mount folder that only administrators can change, and copy your changes into its Builds folder."),"Warning")
+            $this.ozoLogger.Write(($MountDirectory + " can be changed by " + ($MountWriters -join ", ") + ", not only by administrators and the operator. The script builds anyway, but while an ISO is being built, another account on this computer could replace Mount with a junction or symbolic link and redirect this script's elevated writes and deletions to a folder of its choosing. To remove this risk, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab with a Mount folder that only administrators can change, and copy your changes into its Builds folder."),"Warning")
         }
         # Determine if the Windows ISOs are to be built
         If ($BuildAD -eq $true) {
@@ -652,12 +652,12 @@ Class OzoISOBase {
             }
             # Create the staging folder with its admin-only ACL, owned by Administrators, in one step, so it is never open to other accounts; the module function throws if anything is already there, if Mount or a folder above it is a link, or if the new folder's entries or owner aren't the ones asked for, so a folder another account made in the moment after the removal is never used (OZOFiles review #5); the operator already confirmed this ISO, so the function doesn't ask again, and -WhatIf never reaches here
             $null = New-OZODirectoryWithSecurity -LiteralPath $StagingDir -Security (New-OZOAdminOnlyDirectorySecurity) -WhatIf:$false -Confirm:$false -ErrorAction Stop
-            # Determine if the folder isn't admin-only or isn't owned by Administrators or SYSTEM; then another account changed it first, so leave it in place rather than delete a folder this script can't trust
+            # Determine if the folder isn't admin-only or isn't owned by Administrators or SYSTEM, which means another account changed it first
             If ((Test-OZOAdminOnlyAcl -AclObject (Get-Acl -LiteralPath $StagingDir -ErrorAction Stop) -RequireAdminOwner) -eq $false) {
-                # Folder isn't admin-only or admin-owned; throw
-                throw "it isn't restricted to administrators, or isn't owned by Administrators or SYSTEM (an owner can change its permissions, so any other owner counts as an account that can change it); it was left in place, so check who changed it, delete it and run this script again"
+                # Folder isn't admin-only or admin-owned; throw, leaving it in place, because this script can't trust it
+                throw "it isn't restricted to administrators, or isn't owned by Administrators or SYSTEM (any other owner could change its permissions); it was left in place, so check who changed it, delete it and run this script again"
             }
-            # Folder is admin-only and admin-owned; only now may the clean-up remove it
+            # Folder is admin-only and admin-owned; mark it as created, so the clean-up removes it
             $this.StagingCreated = $true
         } Catch {
             # Failure; record it
