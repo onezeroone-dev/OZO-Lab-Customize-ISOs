@@ -965,7 +965,7 @@ Describe "ozo-lab-customize-isos" {
             Test-Path -LiteralPath $Target | Should -BeTrue
             $global:LASTEXITCODE | Should -Be 1
         }
-        It "regression: refuses a staging folder that isn't admin-only after it was created, mounts nothing, removes it and exits with 1" {
+        It "regression: refuses a staging folder that isn't admin-only after it was created, mounts nothing, leaves it in place and exits with 1 (PaulBlart, 1.0.2)" {
             $Root = New-TestHost
             # The staging folder reads back with an extra entry, as if another account changed it first
             Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -like "*.staging" } -MockWith {
@@ -978,10 +978,12 @@ Describe "ozo-lab-customize-isos" {
             $global:LASTEXITCODE = -1
             & $script:ScriptUnderTest -AD
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to create the staging folder .* with error it isn't restricted to administrators"
+            Get-LogText | Should -Match "it was left in place, so check who changed it, delete it and run this script again"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" }
-            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging") | Should -BeFalse
-            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Server.staging") | Should -BeFalse
+            # A folder that failed the check is one this script can't trust, so the clean-up never deletes it
+            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging") | Should -BeTrue
+            Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Server.staging") | Should -BeTrue
             $global:LASTEXITCODE | Should -Be 1
         }
         It "regression: refuses a staging folder that is admin-only but owned by <Case>, mounts nothing and exits with 1 (OZOFiles review #5)" -ForEach @(
@@ -1002,6 +1004,8 @@ Describe "ozo-lab-customize-isos" {
             Try { & $script:ScriptUnderTest -AD } Finally { Remove-Variable -Name OZOTestStagingOwner -Scope Global }
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to create the staging folder .* with error it isn't restricted to administrators"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to create the staging folder .* with error it isn't restricted to administrators"
+            # The message names the owner too, because a non-admin owner can change the permissions (Commela, 1.0.2)
+            Get-LogText | Should -Match "or isn't owned by Administrators or SYSTEM \(an owner can change its permissions"
             Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" }
             $global:LASTEXITCODE | Should -Be 1
@@ -1129,6 +1133,29 @@ Describe "ozo-lab-customize-isos" {
             $Warning[0].Message | Should -Match ([Regex]::Escape($Lab + " can be changed by " + $AuthenticatedUsers + ", not only by administrators"))
             $Warning[0].Message | Should -Not -Match "BUILTIN"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+            $global:LASTEXITCODE | Should -Be 0
+        }
+        It "regression: warns, naming the risk and the fix, but still builds, when other accounts can change the Mount folder, as they can in C:\ozo-ad-lab (D25)" {
+            $Root = New-TestHost
+            $Mount = Join-Path -Path $Root -ChildPath "ozo-lab\Mount"
+            Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -eq $Mount } -MockWith {
+                $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-32-544"), "FullControl", "Allow"))
+                $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-11"), "Modify", "ContainerInherit,ObjectInherit", "None", "Allow"))
+                $Security
+            }
+            $global:LASTEXITCODE = -1
+            & $script:ScriptUnderTest -AD
+            $Warning = @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" })
+            $Warning.Count | Should -Be 1
+            $AuthenticatedUsers = (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-11").Translate([System.Security.Principal.NTAccount]).Value
+            # Who can change it, the risk (a link swapped in mid-build redirects elevated writes) and the fix
+            $Warning[0].Message | Should -Match ([Regex]::Escape($Mount + " can be changed by " + $AuthenticatedUsers + ", not only by administrators"))
+            $Warning[0].Message | Should -Match "another account on this computer could replace Mount with a junction or symbolic link"
+            $Warning[0].Message | Should -Match "redirect this script's elevated writes"
+            $Warning[0].Message | Should -Match "run ozo-lab-implement-prerequisites -Customization, which creates C:\\ozo-lab with a Mount folder that only administrators can change"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
             $global:LASTEXITCODE | Should -Be 0
         }
         It "doesn't warn about a lab folder that only administrators and the operator can change" {

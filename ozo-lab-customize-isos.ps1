@@ -69,7 +69,7 @@
 
     For each Linux ISO, the script copies the build folder (Builds\AlmaLinux or Builds\Debian, where the operator edits the kickstart or preseed file) into a staging folder in the same way, then copies the installer ISO there and checks that it is exactly the version this script was written for (AlmaLinux 10.3 or Debian 13.8.0); it can't customize any other. It adds the kickstart or preseed file to the copy, replaces the boot menu with one that starts installing after 60 seconds, and checks that nothing else changed. It needs neither the ADK nor any other tool. Files in the build folder that the ISO doesn't use are ignored, with a warning. The ISOs are for UEFI VMs, such as Hyper-V's Generation 2 VMs.
 
-    The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If the desktop account isn't the one running the script and its Downloads folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with 1. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds.
+    The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If the desktop account isn't the one running the script and its Downloads folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with 1. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds. It also warns, and still builds, if they can change the Mount folder, because one of them could replace it with a link during a build and redirect the script's elevated writes; ozo-lab-implement-prerequisites -Customization creates a lab folder without this risk.
 
     The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it. It is skipped by its name alone; the script doesn't check what is in it. If a folder there, or a link to one, has the ISO's name, the ISO is not built or saved. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
 
@@ -247,6 +247,13 @@ Class Main {
         If ($Writers.Count -gt 0) {
             # Other accounts can change it; warn
             $this.ozoLogger.Write(($this.labDirectory + " can be changed by " + ($Writers -join ", ") + ", not only by administrators and the operator, so another account could change the answer files and build scripts that go into the ISOs. To build from a folder that only administrators can change, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab, and copy your changes into its Builds folder."),"Warning")
+        }
+        # Determine if accounts other than administrators and the operator can change the Mount folder, as they can in a C:\ozo-ad-lab from earlier versions, where it inherits the drive's permissions; warn, but keep building, for backwards compatibility (an accepted risk, D25)
+        [String] $MountDirectory = Join-Path -Path $this.labDirectory -ChildPath "Mount"
+        [String[]] $MountWriters = [Main]::GetOtherWriters($MountDirectory,$OperatorSid)
+        If ($MountWriters.Count -gt 0) {
+            # Other accounts can change it; warn, naming the risk and the fix
+            $this.ozoLogger.Write(($MountDirectory + " can be changed by " + ($MountWriters -join ", ") + ", not only by administrators. Building anyway, but while an ISO is being built, another account on this computer could replace Mount with a junction or symbolic link and redirect this script's elevated writes and deletions to a folder of its choosing. To remove this risk, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab with a Mount folder that only administrators can change, and copy your changes into its Builds folder."),"Warning")
         }
         # Determine if the Windows ISOs are to be built
         If ($BuildAD -eq $true) {
@@ -645,12 +652,13 @@ Class OzoISOBase {
             }
             # Create the staging folder with its admin-only ACL, owned by Administrators, in one step, so it is never open to other accounts; the module function throws if anything is already there, if Mount or a folder above it is a link, or if the new folder's entries or owner aren't the ones asked for, so a folder another account made in the moment after the removal is never used (OZOFiles review #5); the operator already confirmed this ISO, so the function doesn't ask again, and -WhatIf never reaches here
             $null = New-OZODirectoryWithSecurity -LiteralPath $StagingDir -Security (New-OZOAdminOnlyDirectorySecurity) -WhatIf:$false -Confirm:$false -ErrorAction Stop
-            $this.StagingCreated = $true
-            # Determine if the folder isn't admin-only or isn't owned by Administrators or SYSTEM; then another account changed it first
+            # Determine if the folder isn't admin-only or isn't owned by Administrators or SYSTEM; then another account changed it first, so leave it in place rather than delete a folder this script can't trust
             If ((Test-OZOAdminOnlyAcl -AclObject (Get-Acl -LiteralPath $StagingDir -ErrorAction Stop) -RequireAdminOwner) -eq $false) {
                 # Folder isn't admin-only or admin-owned; throw
-                throw "it isn't restricted to administrators"
+                throw "it isn't restricted to administrators, or isn't owned by Administrators or SYSTEM (an owner can change its permissions, so any other owner counts as an account that can change it); it was left in place, so check who changed it, delete it and run this script again"
             }
+            # Folder is admin-only and admin-owned; only now may the clean-up remove it
+            $this.StagingCreated = $true
         } Catch {
             # Failure; record it
             $this.Messages.Add(("Failed to create the staging folder " + $StagingDir + " with error " + $_))

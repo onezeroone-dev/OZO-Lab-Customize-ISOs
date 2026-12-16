@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Pshelly: PaulBlart's 1.0.2 findings; D25)
+
+- Agents: Pshelly. Still 1.0.2.
+- Low fixed: `StagingCreated` is set only after the script's read-back passes, so a staging folder that fails it is left in place, never deleted; the message names the owner too (Commela). Test flipped; it fails on the old code, and a mutant with only the flag moved back fails on its folder assertion.
+- Medium decided by the human (D25, warn and accept): `Main` warns once, before building, when accounts other than administrators and the operator can change `Mount`, naming the risk and the fix. New test checks the warning's parts. SECURITY.md, README, help and CHANGELOG updated.
+- 403/403 on 7 and 5.1, exit 0; PSSA 0.
+
 ## 2026-12-16 (PaulBlart: security review of 1.0.2, dd65a12)
 
 - Agents: PaulBlart (read only; no code changed).
