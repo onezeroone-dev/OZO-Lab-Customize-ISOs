@@ -84,8 +84,15 @@ BeforeAll {
     # Return the folders, among those the child really searches, that hold a copy of the module at or above the minimum, which would let the child pass RQ3 (powershell-pitfalls.md: ask the child for its PSModulePath)
     Function Get-QualifyingCopy {
         Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Name, [String]$Minimum)
-        $Probe = Invoke-Child -Exe $Exe -ModuleFolders $ModuleFolders -Command @(("@(Get-Module -ListAvailable -Name " + $Name + " | Where-Object { `$_.Version -ge [Version]'" + $Minimum + "' } | ForEach-Object { `$_.ModuleBase })"))
-        return @($Probe.Lines | Where-Object { [String]::IsNullOrWhiteSpace($_) -eq $false })
+        # Ask the child; each copy's folder follows a marker, so a warning or other output can't pass for a copy, and a failure stops the probe with a nonzero exit code
+        $Probe = Invoke-Child -Exe $Exe -ModuleFolders $ModuleFolders -Command @(("`$ErrorActionPreference = 'Stop'; Get-Module -ListAvailable -Name " + $Name + " | Where-Object { `$_.Version -ge [Version]'" + $Minimum + "' } | ForEach-Object { 'QUALIFYING-COPY ' + `$_.ModuleBase }"))
+        # Determine if the probe failed; a failed probe must fail the test, never skip it
+        If ($Probe.Code -ne 0) {
+            # Probe failed; throw with its output
+            throw ("The module probe in the child exited with " + $Probe.Code + ": " + $Probe.Out)
+        }
+        # Return the folders from the marked lines only
+        return @($Probe.Lines | Where-Object { $_ -clike "QUALIFYING-COPY *" } | ForEach-Object { $_.Substring(16).Trim() })
     }
 }
 

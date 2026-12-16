@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Pshelly: RQ3 probe hardened, from Contesta's Prerequisites audit)
+
+- Agents: Pshelly. Tests only; script unchanged.
+- `Get-QualifyingCopy` (`Requires.Tests.ps1`) skipped RQ3 on any non-blank probe line, so a probe error skipped instead of failing. The probe now prints a marker before each folder, only marked lines count, and a nonzero probe exit fails the test. RQ3 still skips, by design, when a qualifying OZO or OZOFiles is installed where the child looks (such as from the Gallery), since the refusal can't be shown then.
+
 ## 2026-12-16 (Pshelly: Contesta's C8 and C9 tests)
 
 - Agents: Pshelly. Tests only; script unchanged.
