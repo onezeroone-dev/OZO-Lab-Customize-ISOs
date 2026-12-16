@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (PaulBlart: security review of 1.0.2, dd65a12)
+
+- Agents: PaulBlart (read only; no code changed).
+- No critical or high findings. Linked-Downloads refusal matches Create-VMs 1.0.1 (IDs, TargetObject, exit 1, unit tests at lines 1440 and 1459). Staging via `New-OZODirectoryWithSecurity` closes OZOFiles review #5's staging race; leaving a folder that fails the module's check in place is correct.
+- **Medium, open for the human:** review #5's second half. In a `C:\ozo-ad-lab` from earlier versions, `Mount` inherits `Authenticated Users:(M)` from `C:\`, so any local account can rename `Mount` and plant a junction while a build runs (minutes); later elevated robocopy, oscdimg and cleanup then work through that link, so this is a local elevation route, not only ISO tampering. Already true in 1.0.1. Options: refuse a `Mount` that isn't admin-only and point to `ozo-lab-implement-prerequisites -Customization`; or keep building with a warning that names this risk and record it as an accepted risk.
+- Low: the script's own read-back after `StagingCreated = $true` (ps1:648-652) deletes on failure, unlike the module's check; move the flag after it or drop the redundant check. Informational: the owner rule in `Get-OZOAclWriter` can flag an admin's own account SID as a writer (fails closed: a warning or a kept ISO that isn't moved).
+- Verified locally: Windows PowerShell 5.1 `Remove-Item -Recurse -Force` removed a junction inside a folder without deleting the junction target's contents.
+
 ## 2026-12-13 (merge-release 1.0.1)
 
 - Agents: the consultant.
