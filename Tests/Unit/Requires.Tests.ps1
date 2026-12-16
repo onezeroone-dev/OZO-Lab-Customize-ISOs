@@ -4,7 +4,7 @@ BeforeAll {
     If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -eq $true) {
         throw "Run the unit tests in a session that isn't elevated."
     }
-    # Check the development modules (and import them, which the child doesn't use, but which keeps every test file's session the same)
+    # Check and import the development modules; the child doesn't use them, but every test file's session stays the same
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $script:Lines = [System.IO.File]::ReadAllLines($script:ScriptPath)
@@ -25,12 +25,12 @@ BeforeAll {
         return (Join-Path -Path $script:Root -ChildPath $Folder)
     }
     $script:LoggerFolder = New-FakeModule -Folder "Logger" -Name "OZOLogger" -Version "1.2.1" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body 'Function New-OZOLogger { $Logger = [PSCustomObject]@{}; $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ([String]$Message, [String]$Level) [Console]::WriteLine("LOG " + $Level + ": " + $Message) }; $Logger }'
-    # The versions just below the minimums, so a test that passes on an older minimum can't pass by accident
+    # Create versions just below the minimums, so a script that still asks for the older minimums fails RQ3
     $script:OldOZOFolder = New-FakeModule -Folder "OldOZO" -Name "OZO" -Version "1.9.1" -Guid "c3ef00b7-bd75-482f-bbe1-9291799943b9" -Body 'Function Get-OZOFakeOld { "old" }'
     $script:OldOZOFilesFolder = New-FakeModule -Folder "OldOZOFiles" -Name "OZOFiles" -Version "1.2.0" -Guid "00000000-0000-0000-0000-0000000000f1" -Body 'Function Test-OZOPath { $true }'
     $script:SystemModules = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\Modules"
 
-    # Write the child copy: the script without its elevation line, so it runs unelevated, with stubs before its main part. The CIM stubs are global functions, which the OZO module's own calls find before the real cmdlets; they print a marker, so a passing run proves that the stub, not the real command, answered. Every command that changes the computer throws
+    # Write the child copy: the script without its elevation line, so it runs unelevated, with stubs before its main part; the CIM stubs are global functions, which the OZO module's own calls find before the real cmdlets, and print a marker, so a passing run proves the stub answered; every command that changes the computer throws
     $script:Lines[0] | Should -BeExactly "#Requires -Version 5.1"
     $script:Lines[1] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.10.0"},@{ModuleName="OZOFiles";ModuleVersion="1.3.0"},@{ModuleName="OZOLogger";ModuleVersion="1.2.1"}'
     $script:Lines[2] | Should -BeExactly "#Requires -RunAsAdministrator"
@@ -81,7 +81,7 @@ BeforeAll {
         }
         return [PSCustomObject]@{ Out = ($Lines -join "`n"); Lines = $Lines; Code = $Code }
     }
-    # Return the folders, among those the child really searches, that hold a copy of the module at or above the minimum (powershell-pitfalls.md: ask the child for its PSModulePath)
+    # Return the folders, among those the child really searches, that hold a copy of the module at or above the minimum, which would let the child pass RQ3 (powershell-pitfalls.md: ask the child for its PSModulePath)
     Function Get-QualifyingCopy {
         Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Name, [String]$Minimum)
         $Probe = Invoke-Child -Exe $Exe -ModuleFolders $ModuleFolders -Command @(("@(Get-Module -ListAvailable -Name " + $Name + " | Where-Object { `$_.Version -ge [Version]'" + $Minimum + "' } | ForEach-Object { `$_.ModuleBase })"))
@@ -119,7 +119,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Run.Out | Should -Not -Match "STUB: unexpected"
         $Run.Code | Should -Be 1
     }
-    It "RQ3 <HostName>: refuses to run, exiting 1, with <Name> <Old> instead of <Minimum>, where 1.0.0 would have exited 0" -ForEach @(
+    It "RQ3 <HostName>: refuses to run, exiting 1, with <Name> <Old> instead of <Minimum>, where 1.0.1 would have exited 0" -ForEach @(
         @{ Name = "OZO"; Old = "1.9.1"; Minimum = "1.10.0" }
         @{ Name = "OZOFiles"; Old = "1.2.0"; Minimum = "1.3.0" }
     ) {

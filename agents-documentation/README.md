@@ -36,10 +36,10 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): onboarding setup and coordination
-- Pshelly: PowerShell expert; onboarding plan; code review; C:\ozo-lab default, safety fixes and Pester suite; rerun skip (D6) (2026-12-05); Mount folder mounts, D8 (2026-12-07); the Linux ISOs and SSH keys, kept ISOs (D15), the D16 and D17 fixes and their tests (2026-12-09 and 2026-12-10)
-- PaulBlart: security review; SECURITY.md review (2026-12-05); operator access design, D9 (2026-12-07)
+- Pshelly: PowerShell expert; onboarding plan; code review; C:\ozo-lab default, safety fixes and Pester suite; rerun skip (D6) (2026-12-05); Mount folder mounts, D8 (2026-12-07); the Linux ISOs and SSH keys, kept ISOs (D15), the D16 and D17 fixes and their tests (2026-12-09 and 2026-12-10); 1.0.2, the switch to the OZO and OZOFiles module functions, D24 (2026-12-16)
+- PaulBlart: security review; SECURITY.md review (2026-12-05); operator access design, D9 (2026-12-07); security review of 1.0.2's switch to the module functions (2026-12-16)
 - Dinny: operator-experience review, no-prompt boot proposal (2026-12-05)
-- Commela: documentation and comment review; README, CHANGELOG 1.1.0, help and comments (2026-12-05); full documentation pass over the Linux additions (2026-12-10); house style of the Linux hand-over paragraph (2026-12-13)
+- Commela: documentation and comment review; README, CHANGELOG 1.1.0, help and comments (2026-12-05); full documentation pass over the Linux additions (2026-12-10); house style of the Linux hand-over paragraph (2026-12-13); wording pass over 1.0.2 and repair of the D24 entry (2026-12-16)
 - Lawra: licensing review; `.NOTES` licence text, terms wording and SECURITY.md (2026-12-05); pre-release pass: Linux trademarks and the Linux ISO hand-over, D22 (2026-12-13)
 - Contesta: confirmed there were no tests; audited the new suite with mutation proofs, green and sound (2026-12-05); audits of the Linux classes, D17, D18, `-WhatIf` and the desktop-account lookup (2026-12-10)
 - PaulBlart (2026-12-10): security review of the Linux ISOs, keys and kept ISOs (D16)

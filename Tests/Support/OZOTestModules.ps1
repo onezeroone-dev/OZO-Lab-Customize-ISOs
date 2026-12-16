@@ -42,7 +42,7 @@ ForEach ($ModuleName in $script:OZODevModule.Keys) {
     $LoadedModule = @(Get-Module -Name $ModuleName)
     # Determine if the module isn't loaded yet
     If ($LoadedModule.Count -eq 0) {
-        # Not loaded; import the development copy
+        # Module isn't loaded; import the development copy
         Import-Module -Name $DevModule.Manifest -ErrorAction Stop
     # ElseIf determine if another copy is loaded
     } ElseIf ($LoadedModule.Count -gt 1 -or [String]::Equals($LoadedModule[0].ModuleBase.TrimEnd("\"), $DevModuleBase.TrimEnd("\"), [System.StringComparison]::OrdinalIgnoreCase) -eq $false) {

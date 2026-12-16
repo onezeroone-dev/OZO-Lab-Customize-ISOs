@@ -10,7 +10,7 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
     # Import the development OZO and OZOFiles modules, whose functions the script calls; the CIM commands they use are mocked in the OZO module's scope below
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
-    # Lines that make a child process import the same OZOLogger and development modules, in dependency order, without asking or printing "What if" under -Confirm or -WhatIf (powershell-pitfalls.md)
+    # Build the lines that make a child process import the same OZOLogger and development modules, in dependency order, without asking or printing "What if" under -Confirm or -WhatIf (powershell-pitfalls.md)
     $script:ChildImports = "& { `$WhatIfPreference = `$false; `$ConfirmPreference = 'None'; " + ((@((Join-Path -Path (Get-Module -Name OZOLogger).ModuleBase -ChildPath "OZOLogger.psd1"), $script:OZODevModule["OZO"].Manifest, $script:OZODevModule["OZOFiles"].Manifest) | ForEach-Object { "Import-Module -Name '" + $_.Replace("'", "''") + "' -Global -ErrorAction Stop" }) -join "; ") + " }"
     # Parse the script and write a copy without its #Requires lines, so it runs unelevated with the development modules imported above
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
@@ -1009,7 +1009,7 @@ Describe "ozo-lab-customize-isos" {
         It "regression: creates the staging folder with the module function, which refuses a folder that appears first, and never uses that folder (OZOFiles review #5)" {
             $Root = New-TestHost
             $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging"
-            # Another account makes the folder in the moment after the script removed the leftover: the fake staging ACL is where the script asks for the folder, so create it there
+            # Another account makes the folder in the moment after the script removed the leftover; the script asks for the fake staging ACL just before it creates the folder, so create it there
             Mock -CommandName Get-OZOTestStagingSecurity -ParameterFilter { $Path -eq $Staging } -MockWith {
                 $null = [System.IO.Directory]::CreateDirectory($Path)
                 [System.IO.File]::WriteAllText((Join-Path -Path $Path -ChildPath "theirs.txt"), "theirs")

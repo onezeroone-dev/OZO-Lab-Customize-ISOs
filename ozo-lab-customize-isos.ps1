@@ -160,7 +160,7 @@ Class Main {
         $this.downloadsDirectory = (Join-Path -Path $Env:USERPROFILE -ChildPath "Downloads")
         # Determine if the desktop is signed in as another account than the one running the script
         If ([String]::IsNullOrEmpty($OperatorSid) -eq $false -And $OperatorSid -ne $CurrentSid) {
-            # Desktop account differs; get its name, and find its Downloads folder
+            # Desktop account differs; get its name and find its Downloads folder
             [String] $OperatorName = (Resolve-OZOAccountName -Sid $OperatorSid)
             [String] $OperatorDownloads = ""
             [String] $Refusal = ""
@@ -182,7 +182,7 @@ Class Main {
                     $Refusal = "can't be checked for a junction or symbolic link"
                     $OperatorDownloads = [String]$_.TargetObject
                 } Else {
-                    # Any other failure; the folder wasn't found, and the warning below follows
+                    # Another failure; treat the folder as not found, so the warning below follows
                     $OperatorDownloads = ""
                 }
             }
@@ -643,12 +643,12 @@ Class OzoISOBase {
                 $this.Messages.Add(("Removing the staging folder " + $StagingDir + " left by an interrupted earlier run"))
                 Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction Stop
             }
-            # Create the staging folder with its admin-only ACL, owned by Administrators, in one step, so it is never open to other accounts; the module function throws if anything is already there, if Mount or a folder above it is a link, or if the new folder's entries or owner aren't the ones asked for, so a folder another account made in the moment after the removal is never used (OZOFiles review #5). The operator already confirmed this ISO, so the function doesn't ask again; -WhatIf never reaches here
+            # Create the staging folder with its admin-only ACL, owned by Administrators, in one step, so it is never open to other accounts; the module function throws if anything is already there, if Mount or a folder above it is a link, or if the new folder's entries or owner aren't the ones asked for, so a folder another account made in the moment after the removal is never used (OZOFiles review #5); the operator already confirmed this ISO, so the function doesn't ask again, and -WhatIf never reaches here
             $null = New-OZODirectoryWithSecurity -LiteralPath $StagingDir -Security (New-OZOAdminOnlyDirectorySecurity) -WhatIf:$false -Confirm:$false -ErrorAction Stop
             $this.StagingCreated = $true
             # Determine if the folder isn't admin-only or isn't owned by Administrators or SYSTEM; then another account changed it first
             If ((Test-OZOAdminOnlyAcl -AclObject (Get-Acl -LiteralPath $StagingDir -ErrorAction Stop) -RequireAdminOwner) -eq $false) {
-                # Folder isn't admin-only; throw
+                # Folder isn't admin-only or admin-owned; throw
                 throw "it isn't restricted to administrators"
             }
         } Catch {
