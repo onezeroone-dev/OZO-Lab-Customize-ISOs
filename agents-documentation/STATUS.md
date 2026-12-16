@@ -29,9 +29,9 @@ None.
 
 Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 
-1. **Pshelly:** two small tests for the D25 Mount warning, from Contesta's
-   1.0.2 audit (mutants C8 and C9, [LOG.md](LOG.md)): it is written with
-   `-Linux` alone, and before any ISO's results.
+1. **Done 2026-12-16 (Pshelly):** the C8 and C9 tests for the D25 Mount
+   warning; each kills its mutant. 403/403 on 7 and 5.1. Tests changed
+   after Contesta's audit, so her next run re-covers them.
 2. When the pinned ISOs next change, add tests for mutants P11 and P12
    ([LOG.md](LOG.md)).
 3. **Linny** builds both hands-off plans (`plans/`).

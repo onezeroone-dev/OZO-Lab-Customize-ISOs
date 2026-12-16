@@ -1156,6 +1156,12 @@ Describe "ozo-lab-customize-isos" {
             $Warning[0].Message | Should -Match "run ozo-lab-implement-prerequisites -Customization, which creates C:\\ozo-lab with a Mount folder that only administrators can change"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
+            # The warning comes before any ISO is built, not after (Contesta C9)
+            $Entries = @($global:OZOTestLog)
+            $WarningIndex = [Array]::IndexOf($Entries, $Warning[0])
+            $FirstResult = @(0..($Entries.Count - 1) | Where-Object { $Entries[$_].Message -like "* results: *" })[0]
+            $WarningIndex | Should -BeGreaterOrEqual 0
+            $WarningIndex | Should -BeLessThan $FirstResult
             $global:LASTEXITCODE | Should -Be 0
         }
         It "doesn't warn about a lab folder that only administrators and the operator can change" {
@@ -1667,6 +1673,24 @@ Describe "ozo-lab-customize-isos" {
                 Get-LogText | Should -Match "OZO-Linux-Lab-Debian results: Success"
                 Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: .*oscdimg.exe not found"
                 (Get-ISOText -Root $Root -Distribution "Debian").Length | Should -Be (41 * 2048)
+            }
+            It "regression: warns once with -Linux alone, but still builds, when other accounts can change the Mount folder (D25, Contesta C8)" {
+                $Root = New-LinuxHost
+                $Mount = Join-Path -Path $Root -ChildPath "ozo-lab\Mount"
+                Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -eq $Mount } -MockWith {
+                    $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                    $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-32-544"), "FullControl", "Allow"))
+                    $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-11"), "Modify", "ContainerInherit,ObjectInherit", "None", "Allow"))
+                    $Security
+                }
+                $global:LASTEXITCODE = -1
+                & $script:ScriptUnderTest -Linux
+                $Warning = @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" })
+                $Warning.Count | Should -Be 1
+                $Warning[0].Message | Should -Match ([Regex]::Escape($Mount + " can be changed by "))
+                Get-LogText | Should -Match "OZO-Linux-Lab-AlmaLinux results: Success"
+                Get-LogText | Should -Match "OZO-Linux-Lab-Debian results: Success"
+                $global:LASTEXITCODE | Should -Be 0
             }
             It "builds the Windows ISOs and the other Linux ISO when one Linux ISO fails, and exits with 1" {
                 $Root = New-LinuxHost

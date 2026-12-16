@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Pshelly: Contesta's C8 and C9 tests)
+
+- Agents: Pshelly. Tests only; script unchanged.
+- C8: the Mount ACL mock with `-Linux` alone, expecting one warning, both Linux results Success and exit 0 (in "Linux ISOs", which has `New-LinuxHost`). C9: the `-AD` Mount test asserts the warning comes before the first `results:` entry. Each fails on its mutant (warning moved into the `-AD` branch; after the results loop), mutated in place from a saved copy and restored.
+- Dropped `LinuxClasses.Tests.ps1`'s code-text test of the read-back; the owner tests cover the behaviour. 403/403 on 7 and 5.1, exit 0; PSSA 0.
+
 ## 2026-12-16 (Contesta: official audit of 1.0.2, green and sound)
 
 - Agents: Contesta. Scope: dd65a12, 918a4a3, 76d9c90, 3541647 (HEAD); focus on the linked-Downloads refusal, the staging folder via `New-OZODirectoryWithSecurity` and its owner check, the D25 Mount warning, `Requires.Tests.ps1` and the wrappers in `LinuxClasses.Tests.ps1`. Code and tests not edited.

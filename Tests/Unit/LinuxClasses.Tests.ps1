@@ -129,10 +129,6 @@ Describe "OzoISOBase" {
             ForEach ($Old in @("GetDesktopSids", "GetDownloadsDirectory", "GetAccountName", "TestSidFormat", "TestDownloadMark", "NewAdminOnlySecurity", "NewDirectoryWithSecurity", "TestAdminOnlyAcl")) { $Text | Should -Not -Match ("\b" + $Old + "\(") }
             ForEach ($New in @("Get-OZODesktopUserSid", "Get-OZOUserDownloadsPath", "Resolve-OZOAccountName", "Test-OZOZoneIdentifier", "New-OZOAdminOnlyDirectorySecurity", "New-OZODirectoryWithSecurity", "Test-OZOAdminOnlyAcl", "Get-OZOAclWriter", "Get-OZOReparsePoint")) { $Text | Should -Match ("\b" + $New + "\b") }
         }
-        It "checks a staging folder's owner as well as its entries after creating it (OZOFiles review #5)" {
-            $Text = Get-Content -LiteralPath $script:ScriptPath -Raw
-            $Text | Should -Match ([Regex]::Escape("Test-OZOAdminOnlyAcl -AclObject (Get-Acl -LiteralPath `$StagingDir -ErrorAction Stop) -RequireAdminOwner"))
-        }
         It "says whether <Case> is a reparse point: <Expected>" -ForEach @(
             @{ Case = "a folder"; Kind = "Folder"; Expected = $false }
             @{ Case = "a junction"; Kind = "Junction"; Expected = $true }
