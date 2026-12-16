@@ -15,6 +15,8 @@ Linux ISOs now pass on Hyper-V:** test VMs in rounds 2 and 3, and the human
 reinstalled both real lab VMs from them the same day (round 4), every check
 passed, both ISOs ejected (the global `FIRST-INSTALL.md`).
 
+**1.0.2 on `development` (2026-12-16, Pshelly, not released):** consolidation Phase 2. The script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions and requires both; a linked *Downloads* folder of another desktop account is refused up front; the staging folder is made with `New-OZODirectoryWithSecurity` and its owner checked (D24). 402/402 on 7 and 5.1, PSSA 0 (Pshelly; not yet audited by Contesta). Release only after OZO 1.10.0 and OZOFiles 1.3.0 are on the Gallery. PaulBlart to review (D24).
+
 **Tests:** 382/382 on 7 and 5.1, exit 0 (consultant, 2026-12-13, after the 1.0.1 fix); Contesta's official
 run for 1.0.1: 382/382 on 7 and 5.1, PSSA 0, **green and sound** (2026-12-13). Before that: 381/381, PSSA 0, **green and sound** (Contesta, 2026-12-12). Commands in [KNOWLEDGE.md](KNOWLEDGE.md), mutants in
 [LOG.md](LOG.md).

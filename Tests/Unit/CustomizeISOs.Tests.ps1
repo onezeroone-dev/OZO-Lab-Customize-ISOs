@@ -8,7 +8,11 @@ BeforeAll {
         throw "Run the unit tests in a session that isn't elevated."
     }
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
-    # Parse the script and write a copy without its #Requires lines, so it runs unelevated and without the OZO modules
+    # Import the development OZO and OZOFiles modules, whose functions the script calls; the CIM commands they use are mocked in the OZO module's scope below
+    . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
+    # Lines that make a child process import the same OZOLogger and development modules, in dependency order, without asking or printing "What if" under -Confirm or -WhatIf (powershell-pitfalls.md)
+    $script:ChildImports = "& { `$WhatIfPreference = `$false; `$ConfirmPreference = 'None'; " + ((@((Join-Path -Path (Get-Module -Name OZOLogger).ModuleBase -ChildPath "OZOLogger.psd1"), $script:OZODevModule["OZO"].Manifest, $script:OZODevModule["OZOFiles"].Manifest) | ForEach-Object { "Import-Module -Name '" + $_.Replace("'", "''") + "' -Global -ErrorAction Stop" }) -join "; ") + " }"
+    # Parse the script and write a copy without its #Requires lines, so it runs unelevated with the development modules imported above
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $script:ParseErrors = $null
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:ScriptPath, [ref]$null, [ref]$script:ParseErrors)
@@ -17,7 +21,7 @@ BeforeAll {
     $null = New-Item -ItemType Directory -Path $Folder -Force
     $script:ScriptUnderTest = Join-Path -Path $Folder -ChildPath "ozo-lab-customize-isos.ps1"
     # Record the ACL that the staging folder is created with, and create it with one the unelevated test account can use; an unelevated account can't write into an admin-only folder, and the real creation method still runs
-    $Create = '[OzoISOBase]::NewDirectoryWithSecurity($StagingDir,[OzoISOBase]::NewAdminOnlySecurity())'
+    $Create = 'New-OZODirectoryWithSecurity -LiteralPath $StagingDir -Security (New-OZOAdminOnlyDirectorySecurity)'
     If ($script:Text.IndexOf($Create) -lt 0) { throw "The script no longer creates its staging folder as the tests expect; update the test copy." }
     # Replace the table of Linux ISOs with one of the tiny test ISOs, whose hashes the tests know
     $Table = 'ForEach ($Definition in [OzoLinuxISO]::GetDefinitions()) {'
@@ -35,7 +39,7 @@ BeforeAll {
     If ($script:TestText.IndexOf($Anchor) -lt 0) { throw "The script no longer chooses its Downloads folder as the tests expect; update the test copy." }
     $script:TestText = $script:TestText.Replace($Anchor, ('        If ([String]::IsNullOrEmpty($Env:OZOTestRoot) -eq $true -Or $this.downloadsDirectory.StartsWith(($Env:OZOTestRoot + "\"),[System.StringComparison]::OrdinalIgnoreCase) -eq $false) { throw ("OZO TEST GUARD: refused the Downloads folder " + $this.downloadsDirectory) }' + "`r`n" + $Anchor))
     $null = New-Item -Path "Function:\global:Get-OZOTestLinuxTable" -Force -Value { $global:OZOTestLinuxTable }
-    Set-Content -LiteralPath $script:ScriptUnderTest -Value (($script:TestText.Replace($Table, 'ForEach ($Definition in (Get-OZOTestLinuxTable)) {') -replace '(?m)^#Requires .*\r?$', '').Replace($Create, '[OzoISOBase]::NewDirectoryWithSecurity($StagingDir,(Get-OZOTestStagingSecurity -Path $StagingDir -Requested ([OzoISOBase]::NewAdminOnlySecurity())))')) -Encoding Ascii
+    Set-Content -LiteralPath $script:ScriptUnderTest -Value (($script:TestText.Replace($Table, 'ForEach ($Definition in (Get-OZOTestLinuxTable)) {') -replace '(?m)^#Requires .*\r?$', '').Replace($Create, 'New-OZODirectoryWithSecurity -LiteralPath $StagingDir -Security (Get-OZOTestStagingSecurity -Path $StagingDir -Requested (New-OZOAdminOnlyDirectorySecurity))')) -Encoding Ascii
     # Keep a second copy for the tests that dot-source it; dot-sourcing the copy that other tests run would define its classes again and mix the two sets
     $script:ClassesUnderTest = Join-Path -Path $Folder -ChildPath "classes.ps1"
     Copy-Item -LiteralPath $script:ScriptUnderTest -Destination $script:ClassesUnderTest
@@ -70,6 +74,7 @@ BeforeAll {
     }
     # The first mock of a command fixes its parameter types, so remove InputObject's type here, or the fake explorer.exe object wouldn't bind in later mocks
     Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { throw "Unmocked command; the unit tests must never change the host." }
+    Mock -CommandName Invoke-CimMethod -ModuleName OZO -RemoveParameterType InputObject -MockWith { throw "Unmocked command; the unit tests must never change the host." }
     # Save the environment variables that the tests point at the TestDrive
     $script:RealEnvironment = @{ USERPROFILE = $Env:USERPROFILE; SystemDrive = $Env:SystemDrive; ProgramFilesX86 = ${Env:ProgramFiles(x86)} }
     # New-TestHost function; creates a fake system drive, user profile, ADK and lab folder under the TestDrive and points the environment at them
@@ -136,17 +141,17 @@ Describe "Script file" {
         $Description.Trim().Length | Should -BeLessThan 4000
     }
 
-    It "has version 1.0.1, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
-        $script:Text | Should -Match '\.VERSION 1\.0\.1'
+    It "has version 1.0.2, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
+        $script:Text | Should -Match '\.VERSION 1\.0\.2'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
         $script:Text | Should -Match ([Regex]::Escape('.COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).'))
     }
-    It "requires elevation, Windows PowerShell 5.1 and OZOLogger 1.2.1, but not the OZO module, which it never calls" {
+    It "requires elevation, Windows PowerShell 5.1, OZO 1.10.0, OZOFiles 1.3.0 and OZOLogger 1.2.1, in that order" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
-        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.Version }) | Should -Be @("OZOLogger 1.2.1")
+        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.Version }) | Should -Be @("OZO 1.10.0", "OZOFiles 1.3.0", "OZOLogger 1.2.1")
     }
     It "has no trailing whitespace" {
         @(Get-Content -LiteralPath $script:ScriptPath | Where-Object { $_ -match '[ \t]+$' }).Count | Should -Be 0
@@ -199,22 +204,23 @@ Describe "ozo-lab-customize-isos" {
         $global:OZOTestStaging.Clear()
         Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -like "*.staging" } -MockWith {
             $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+            $Security.SetOwner((New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-32-544"))
             $Security.SetAccessRuleProtection($true, $false)
             ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")) }
             $Security
         }
         # Set-Acl only records; no test changes a real ACL
         Mock -CommandName Set-Acl -MockWith { }
-        # Fake the desktop account's lookup from the lists of File Explorer processes and profile folders; both are empty by default, so the running account's Downloads folder is used. Any request but the script's own three throws
+        # Fake the desktop account's lookup from the lists of File Explorer processes and profile folders, in the OZO module's scope, where Get-OZODesktopUserSid and Get-OZOUserDownloadsPath call CIM; both are empty by default, so the running account's Downloads folder is used. Any request but the module's own three throws
         $global:OZOTestExplorers = [System.Collections.Generic.List[PSCustomObject]]::new()
         $global:OZOTestProfiles = @{}
-        Mock -CommandName Get-CimInstance -MockWith {
+        Mock -CommandName Get-CimInstance -ModuleName OZO -MockWith {
             $Asked = [String]$PesterBoundParameters.ClassName + ": " + [String]$PesterBoundParameters.Filter
             If ($Asked -ceq ("Win32_Process: Name='explorer.exe' AND SessionId=" + [System.Diagnostics.Process]::GetCurrentProcess().SessionId)) { return $global:OZOTestExplorers.ToArray() }
             If ($Asked -cnotmatch "\AWin32_UserProfile: SID='(S-1-[0-9-]+)'\z") { throw ("The fake Get-CimInstance doesn't know " + $Asked) }
             If ($global:OZOTestProfiles.ContainsKey($Matches[1]) -eq $true) { [PSCustomObject]@{ LocalPath = $global:OZOTestProfiles[$Matches[1]] } }
         }
-        Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith {
+        Mock -CommandName Invoke-CimMethod -ModuleName OZO -RemoveParameterType InputObject -MockWith {
             If ($PesterBoundParameters.MethodName -cne "GetOwnerSid") { throw ("The fake Invoke-CimMethod refused " + $PesterBoundParameters.MethodName) }
             # As the real Invoke-CimMethod does, return nothing under -WhatIf unless it is turned off for this call
             If ($WhatIfPreference -eq $true -and $PesterBoundParameters.WhatIf -ne $false) { return }
@@ -964,6 +970,7 @@ Describe "ozo-lab-customize-isos" {
             # The staging folder reads back with an extra entry, as if another account changed it first
             Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -like "*.staging" } -MockWith {
                 $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                $Security.SetOwner((New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-32-544"))
                 $Security.SetAccessRuleProtection($true, $false)
                 ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18", "S-1-5-11")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")) }
                 $Security
@@ -975,6 +982,49 @@ Describe "ozo-lab-customize-isos" {
             Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" }
             Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging") | Should -BeFalse
             Test-Path -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Server.staging") | Should -BeFalse
+            $global:LASTEXITCODE | Should -Be 1
+        }
+        It "regression: refuses a staging folder that is admin-only but owned by <Case>, mounts nothing and exits with 1 (OZOFiles review #5)" -ForEach @(
+            @{ Case = "another account"; Owner = "S-1-5-21-1111111111-2222222222-3333333333-1001" }
+            @{ Case = "Users"; Owner = "S-1-5-32-545" }
+        ) {
+            $null = New-TestHost
+            # The staging folder reads back with only Administrators and SYSTEM entries, protected, but an owner who could change them again after the build files were checked
+            $global:OZOTestStagingOwner = $Owner
+            Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -like "*.staging" } -MockWith {
+                $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                $Security.SetOwner((New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $global:OZOTestStagingOwner))
+                $Security.SetAccessRuleProtection($true, $false)
+                ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")) }
+                $Security
+            }
+            $global:LASTEXITCODE = -1
+            Try { & $script:ScriptUnderTest -AD } Finally { Remove-Variable -Name OZOTestStagingOwner -Scope Global }
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Failed to create the staging folder .* with error it isn't restricted to administrators"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Failed to create the staging folder .* with error it isn't restricted to administrators"
+            Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
+            Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" }
+            $global:LASTEXITCODE | Should -Be 1
+        }
+        It "regression: creates the staging folder with the module function, which refuses a folder that appears first, and never uses that folder (OZOFiles review #5)" {
+            $Root = New-TestHost
+            $Staging = Join-Path -Path $Root -ChildPath "ozo-lab\Mount\OZO-AD-Lab-Windows-Client.staging"
+            # Another account makes the folder in the moment after the script removed the leftover: the fake staging ACL is where the script asks for the folder, so create it there
+            Mock -CommandName Get-OZOTestStagingSecurity -ParameterFilter { $Path -eq $Staging } -MockWith {
+                $null = [System.IO.Directory]::CreateDirectory($Path)
+                [System.IO.File]::WriteAllText((Join-Path -Path $Path -ChildPath "theirs.txt"), "theirs")
+                $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                $Security.SetAccessRuleProtection($true, $false)
+                $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent().User), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow"))
+                $Security
+            }
+            $global:LASTEXITCODE = -1
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match ("OZO-AD-Lab-Windows-Client results: Failed to create the staging folder " + [Regex]::Escape($Staging) + " with error .*already exists")
+            Should -Invoke -CommandName Start-Process -Times 0 -Exactly -ParameterFilter { $FilePath -like "*\Robocopy.exe" -and "$ArgumentList" -like "*Client.staging*" }
+            # The folder that appeared is left as it was, not used, filled or removed
+            [System.IO.File]::ReadAllText((Join-Path -Path $Staging -ChildPath "theirs.txt")) | Should -Be "theirs"
+            @(Get-ChildItem -LiteralPath $Staging -Force).Count | Should -Be 1
             $global:LASTEXITCODE | Should -Be 1
         }
         It "fails, removes the staging folder and mounts nothing when robocopy exits with 8 or more" {
@@ -1041,7 +1091,7 @@ Describe "ozo-lab-customize-isos" {
                 Should -Invoke -CommandName Set-Acl -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $InLab -and $AclObject.AreAccessRulesProtected -eq $true -and ((@($AclObject.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value + ":" + $_.FileSystemRights }) | Sort-Object) -join ",") -eq ((@(($OperatorSid + ":FullControl"), "S-1-5-18:FullControl", "S-1-5-32-544:FullControl") | Sort-Object) -join ",") }
                 Should -Invoke -CommandName Set-Acl -Times 0 -Exactly -ParameterFilter { $LiteralPath -eq $Expected }
             }
-            Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" -and $PesterBoundParameters.Filter -eq ("SID='" + $OperatorSid + "'") }
+            Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" -and $PesterBoundParameters.Filter -eq ("SID='" + $OperatorSid + "'") }
             Get-LogText | Should -Match ([Regex]::Escape("Saving the ISOs in " + (Join-Path -Path $OperatorProfile -ChildPath "Downloads")))
         }
         It "skips an ISO already in the operator's Downloads folder" {
@@ -1219,7 +1269,7 @@ Describe "ozo-lab-customize-isos" {
             Function Assert-Unknown {
                 Param ([String]$Root)
                 Assert-Saved -Downloads (Join-Path -Path $Root -ChildPath "Users\tester\Downloads")
-                Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+                Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly
                 Get-LogText | Should -Not -Match "Downloads folder of"
             }
         }
@@ -1260,7 +1310,7 @@ Describe "ozo-lab-customize-isos" {
             @($global:OZOTestLog | Where-Object { $_.Message -like ("Saving the ISOs in " + [WildcardPattern]::Escape($OperatorDownloads) + ", *") }).Count | Should -Be 1
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: not built"
             # The lookup only reads, so it doesn't prompt under -Confirm either
-            Should -Invoke -CommandName Invoke-CimMethod -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ContainsKey("Confirm") -and $PesterBoundParameters.Confirm -eq $false }
+            Should -Invoke -CommandName Invoke-CimMethod -ModuleName OZO -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ContainsKey("Confirm") -and $PesterBoundParameters.Confirm -eq $false }
         }
         It "uses the one account when several File Explorer processes belong to it, however Windows capitalizes their paths" {
             $OperatorDownloads = Add-FakeProfile -Root (New-TestHost) -Sid $OtherA
@@ -1277,7 +1327,7 @@ Describe "ozo-lab-customize-isos" {
             Add-FakeExplorer -Sid $CurrentSid
             & $script:ScriptUnderTest -AD
             Assert-Unknown -Root $Root
-            Should -Invoke -CommandName Invoke-CimMethod -Times 1 -Exactly
+            Should -Invoke -CommandName Invoke-CimMethod -ModuleName OZO -Times 1 -Exactly
         }
         It "names the desktop account, not its SID, when Windows knows its name" {
             $SystemSid = "S-1-5-18"
@@ -1298,7 +1348,7 @@ Describe "ozo-lab-customize-isos" {
             Add-FakeExplorer -Sid $OtherA -Path $FakePath
             & $script:ScriptUnderTest -AD
             Assert-Unknown -Root $Root
-            Should -Invoke -CommandName Invoke-CimMethod -Times 0 -Exactly
+            Should -Invoke -CommandName Invoke-CimMethod -ModuleName OZO -Times 0 -Exactly
         }
         It "ignores another account's explorer.exe that isn't Windows' own, listed <Order> beside the real one" -ForEach @(@{ Order = "first" }, @{ Order = "last" }) {
             $OperatorDownloads = Add-FakeProfile -Root (New-TestHost) -Sid $OtherA
@@ -1325,11 +1375,11 @@ Describe "ozo-lab-customize-isos" {
             If ($Order -eq "first") { Add-FakeExplorer -Sid $OtherA }
             & $script:ScriptUnderTest -AD
             Assert-Unknown -Root $Root
-            Should -Invoke -CommandName Invoke-CimMethod -Times $Calls -Exactly
+            Should -Invoke -CommandName Invoke-CimMethod -ModuleName OZO -Times $Calls -Exactly
         }
         It "treats the desktop account as unknown when the process query fails" {
             $Root = New-TestHost
-            Mock -CommandName Get-CimInstance -MockWith { throw "Injected CIM failure" }
+            Mock -CommandName Get-CimInstance -ModuleName OZO -MockWith { throw "Injected CIM failure" }
             & $script:ScriptUnderTest -AD
             Assert-Unknown -Root $Root
         }
@@ -1353,7 +1403,7 @@ Describe "ozo-lab-customize-isos" {
             $OperatorDownloads = Add-FakeProfile -Root $Root -Sid $OtherA
             Add-FakeExplorer -Sid $OtherA
             If ($Case -eq "profile query fails") {
-                Mock -CommandName Get-CimInstance -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" } -MockWith { throw "Injected profile failure" }
+                Mock -CommandName Get-CimInstance -ModuleName OZO -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" } -MockWith { throw "Injected profile failure" }
             } Else {
                 [System.IO.Directory]::Delete($OperatorDownloads)
                 If ($Case -eq "Downloads is a file") { [System.IO.File]::WriteAllText($OperatorDownloads, "not a folder") }
@@ -1363,7 +1413,53 @@ Describe "ozo-lab-customize-isos" {
             Assert-Saved -Downloads $RunningDownloads
             # The SID belongs to no account, so it stands in for the name
             @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "*Downloads folder of*" }).Message | Should -BeExactly ("Unable to find the Downloads folder of " + $OtherA + ", who is signed in to this desktop, so saving the ISOs in " + $RunningDownloads + ".")
-            Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" }
+            Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" }
+        }
+        It "regression: refuses to build when the desktop account's Downloads folder is <Case>, naming it, touches nothing through it, and exits with 1 (1.0.2)" -ForEach @(
+            @{ Case = "a junction"; Dangling = $false; WhatIf = $false }
+            @{ Case = "a junction whose target is gone"; Dangling = $true; WhatIf = $false }
+            @{ Case = "a junction, with -WhatIf"; Dangling = $false; WhatIf = $true }
+        ) {
+            $Root = New-TestHost
+            $OperatorDownloads = Add-FakeProfile -Root $Root -Sid $OtherA
+            Add-FakeExplorer -Sid $OtherA
+            # The operator, who owns the profile, swaps Downloads for a junction to a folder an elevated run must not write to
+            $Elsewhere = Join-Path -Path $Root -ChildPath "Elsewhere"
+            $null = New-Item -ItemType Directory -Path $Elsewhere
+            [System.IO.File]::WriteAllText((Join-Path -Path $Elsewhere -ChildPath "keep.txt"), "keep")
+            [System.IO.Directory]::Delete($OperatorDownloads)
+            $null = New-Item -ItemType Junction -Path $OperatorDownloads -Value $Elsewhere
+            If ($Dangling -eq $true) { [System.IO.Directory]::Delete($Elsewhere, $true) }
+            Try {
+                If ($WhatIf -eq $true) { & $script:ScriptUnderTest -AD -WhatIf } Else { & $script:ScriptUnderTest -AD }
+            } Finally {
+                [System.IO.Directory]::Delete($OperatorDownloads)
+            }
+            $Errors = @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" })
+            $Errors.Count | Should -Be 1
+            $Errors[0].Message | Should -BeExactly ("Refusing to build the ISOs, because " + $OperatorDownloads + ", the Downloads folder of " + $OtherA + ", who is signed in to this desktop, is a junction or symbolic link (a reparse point). An elevated run could follow a link in another account's folder anywhere, such as to a system folder or another computer. Make it an ordinary folder and run this script again. No ISO was built.")
+            Get-LogText | Should -Not -Match "Saving the ISOs in"
+            Get-LogText | Should -Not -Match "results:"
+            Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
+            Should -Invoke -CommandName Start-Process -Times 0 -Exactly
+            Should -Invoke -CommandName Move-Item -Times 0 -Exactly
+            Should -Invoke -CommandName Unblock-File -Times 0 -Exactly
+            Should -Invoke -CommandName Set-Acl -Times 0 -Exactly
+            If ($Dangling -eq $false) { @(Get-ChildItem -LiteralPath $Elsewhere -Force).Name | Should -Be @("keep.txt") }
+            $global:LASTEXITCODE | Should -Be 1
+        }
+        It "regression: refuses to build when the desktop account's Downloads folder can't be checked for a link, naming it, and exits with 1 (1.0.2)" {
+            $null = New-TestHost
+            # A NUL character makes reading the folder's attributes fail on both editions
+            $global:OZOTestProfiles[$OtherA] = "C:\ozo-test-profile`0bad"
+            Add-FakeExplorer -Sid $OtherA
+            & $script:ScriptUnderTest -AD
+            $Errors = @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" })
+            $Errors.Count | Should -Be 1
+            $Errors[0].Message | Should -BeExactly ("Refusing to build the ISOs, because C:\ozo-test-profile`0bad\Downloads, the Downloads folder of " + $OtherA + ", who is signed in to this desktop, can't be checked for a junction or symbolic link. An elevated run could follow a link in another account's folder anywhere, such as to a system folder or another computer. Make it an ordinary folder and run this script again. No ISO was built.")
+            Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
+            Should -Invoke -CommandName Start-Process -Times 0 -Exactly
+            $global:LASTEXITCODE | Should -Be 1
         }
         It "uses a desktop account's Downloads folder whose path holds wildcard characters" {
             $OperatorDownloads = Add-FakeProfile -Root (New-TestHost -RootSuffix " [1]") -Sid $OtherA
@@ -2154,6 +2250,7 @@ Describe "ozo-lab-customize-isos" {
                 $Path = Join-Path -Path $TestDrive -ChildPath "child.ps1"
                 # The child has no mocks, so define global functions over the commands that find the desktop account, which then find nothing, and over those that change the computer, which throw
                 $Fakes = @(@("Get-CimInstance", "Invoke-CimMethod") | ForEach-Object { "Function global:" + $_ + " { }" })
+                $Fakes += $script:ChildImports
                 $Fakes += @(@("Unblock-File", "Set-Acl", "Move-Item", "Copy-Item", "Start-Process", "Mount-DiskImage", "Dismount-DiskImage", "Export-WindowsImage") | ForEach-Object { "Function global:" + $_ + " { throw 'OZO TEST GUARD: refused " + $_ + "' }" })
                 If ($Text.IndexOf("`n# MAIN") -lt 0) { throw "The script no longer marks its main part as the tests expect; update the test copy." }
                 Set-Content -LiteralPath $Path -Value $Text.Replace($Find, $Logger).Replace("`n# MAIN", ("`n" + ($Fakes -join "`r`n") + "`r`n# MAIN")) -Encoding Ascii
@@ -2226,7 +2323,16 @@ Describe "ozo-lab-customize-isos" {
                         $Security
                     }
                     Function global:Get-Acl {
+                        Param ([String]$LiteralPath, $ErrorAction)
+                        $null = $ErrorAction
+                        # New-OZODirectoryWithSecurity reads back the folder it created, and must see the real ACL, which this global function would otherwise hide from the module
+                        If ([String](Get-PSCallStack)[1].ScriptName -like "*\OZOFiles.psm1") {
+                            $Info = New-Object -TypeName System.IO.DirectoryInfo -ArgumentList $LiteralPath
+                            If ($null -ne $Info.GetType().GetMethod("GetAccessControl", [Type[]]@())) { return $Info.GetAccessControl() }
+                            return ("System.IO.FileSystemAclExtensions" -as [Type])::GetAccessControl($Info)
+                        }
                         $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                        $Security.SetOwner((New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-32-544"))
                         $Security.SetAccessRuleProtection($true, $false)
                         ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")) }
                         $Security
@@ -2256,7 +2362,7 @@ Describe "ozo-lab-customize-isos" {
                 }
                 $Logger = '$this.ozoLogger = [PSCustomObject]@{}; $this.ozoLogger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ($Message,$Level) [Console]::Out.WriteLine("LOG " + $Level + ": " + $Message) }'
                 $Path = Join-Path -Path $TestDrive -ChildPath "confirm.ps1"
-                Set-Content -LiteralPath $Path -Value $Text.Replace($Find, $Logger).Replace("`n# MAIN", ("`n" + $Fakes.ToString() + "`r`n# MAIN")) -Encoding Ascii
+                Set-Content -LiteralPath $Path -Value $Text.Replace($Find, $Logger).Replace("`n# MAIN", ("`n" + $Fakes.ToString() + "`r`n" + $script:ChildImports + "`r`n# MAIN")) -Encoding Ascii
                 # Set $ConfirmPreference in the calling session when asked to, as an operator's profile could
                 $Command = "& '" + $Path.Replace("'", "''") + "' -LabPath '" + $Lab.Replace("'", "''") + "' " + $Arguments + "; exit `$LASTEXITCODE"
                 If ([String]::IsNullOrEmpty($Preference) -eq $false) { $Command = "`$ConfirmPreference = '" + $Preference + "'; " + $Command }

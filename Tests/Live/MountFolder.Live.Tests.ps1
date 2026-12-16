@@ -6,6 +6,8 @@ BeforeAll {
     $script:SkipReason = $null
     If ($script:Elevated -eq $false) { $script:SkipReason = "the live tests need an elevated session" }
     ElseIf ((Test-Path -LiteralPath $script:Oscdimg) -eq $false) { $script:SkipReason = "oscdimg.exe isn't installed" }
+    # Import the development OZO and OZOFiles modules, whose functions the classes call
+    . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     # Load the script's classes from a copy without its #Requires lines, so OZOLogger needn't be installed
     $Text = Get-Content -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1") -Raw
     $Copy = Join-Path -Path $TestDrive -ChildPath "ozo-lab-customize-isos.ps1"
@@ -111,7 +113,7 @@ Describe "Live: staging and links (D9)" {
         $ISOObject = New-LiveISO
         $ISOObject.PrepareStaging($Staging) | Should -BeTrue
         $Acl = Get-Acl -LiteralPath $Staging
-        [OzoISO]::TestAdminOnlyAcl($Acl) | Should -BeTrue
+        Test-OZOAdminOnlyAcl -AclObject $Acl -RequireAdminOwner | Should -BeTrue
         $Acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be "S-1-5-32-544"
         $ISOObject.RemoveStaging($Staging)
         [OzoISO]::TestEntry($Staging) | Should -BeFalse

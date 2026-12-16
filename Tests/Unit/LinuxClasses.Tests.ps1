@@ -1,6 +1,8 @@
 # Unit tests of the classes OzoISOBase, OzoISOPatch, OzoPublicKey and OzoLinuxISO on their own; the tests of whole runs of the script are in CustomizeISOs.Tests.ps1
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
+    # Import the development OZO and OZOFiles modules, whose functions the classes call
+    . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     # Load the classes from a copy of the script without its #Requires lines and its main part, so nothing, not even a mutant of the script, can start a real run here, where nothing is mocked
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $Copy = Join-Path -Path $TestDrive -ChildPath "ozo-lab-customize-isos.ps1"
@@ -121,25 +123,59 @@ Describe "OzoISOBase" {
             }
         }
     }
-    Describe "Folders for administrators only" {
-        It "says that an ACL with entries for only Administrators and SYSTEM, <Case>, is admin-only: <Expected>" -ForEach @(
-            @{ Case = "protected from inheritance"; Protected = $true; Expected = $true }
-            @{ Case = "but not protected, so the folder above can add entries"; Protected = $false; Expected = $false }
-        ) {
-            $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
-            $Security.SetAccessRuleProtection($Protected, $false)
-            ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "Allow")) }
-            [OzoISOBase]::TestAdminOnlyAcl($Security) | Should -Be $Expected
+    Describe "Shared functions (1.0.2)" {
+        It "keeps no copy of a function that the OZO and OZOFiles modules provide, and calls the module's instead" {
+            $Text = Get-Content -LiteralPath $script:ScriptPath -Raw
+            ForEach ($Old in @("GetDesktopSids", "GetDownloadsDirectory", "GetAccountName", "TestSidFormat", "TestDownloadMark", "NewAdminOnlySecurity", "NewDirectoryWithSecurity", "TestAdminOnlyAcl")) { $Text | Should -Not -Match ("\b" + $Old + "\(") }
+            ForEach ($New in @("Get-OZODesktopUserSid", "Get-OZOUserDownloadsPath", "Resolve-OZOAccountName", "Test-OZOZoneIdentifier", "New-OZOAdminOnlyDirectorySecurity", "New-OZODirectoryWithSecurity", "Test-OZOAdminOnlyAcl", "Get-OZOAclWriter", "Get-OZOReparsePoint")) { $Text | Should -Match ("\b" + $New + "\b") }
         }
-        It "refuses to create a folder where <Case> already exists" -ForEach @(
-            @{ Case = "a folder"; Type = "Directory" }
-            @{ Case = "a file"; Type = "File" }
+        It "checks a staging folder's owner as well as its entries after creating it (OZOFiles review #5)" {
+            $Text = Get-Content -LiteralPath $script:ScriptPath -Raw
+            $Text | Should -Match ([Regex]::Escape("Test-OZOAdminOnlyAcl -AclObject (Get-Acl -LiteralPath `$StagingDir -ErrorAction Stop) -RequireAdminOwner"))
+        }
+        It "says whether <Case> is a reparse point: <Expected>" -ForEach @(
+            @{ Case = "a folder"; Kind = "Folder"; Expected = $false }
+            @{ Case = "a junction"; Kind = "Junction"; Expected = $true }
+            @{ Case = "a junction whose target is gone"; Kind = "Dangling"; Expected = $true }
         ) {
-            $Path = Join-Path -Path $TestDrive -ChildPath ("existing " + $Type)
-            $null = New-Item -ItemType $Type -Path $Path
-            $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
-            # Expect the whole message, because .NET's own error for a file also says "already exists"
-            { [OzoISOBase]::NewDirectoryWithSecurity($Path, $Security) } | Should -Throw -ExpectedMessage ([WildcardPattern]::Escape("'" + $Path + "' already exists"))
+            $Path = Join-Path -Path $TestDrive -ChildPath ("item " + [Guid]::NewGuid().Guid.Substring(0, 8) + " [1]")
+            $Target = Join-Path -Path $TestDrive -ChildPath ("target " + [Guid]::NewGuid().Guid.Substring(0, 8))
+            $null = New-Item -ItemType Directory -Path $Target
+            If ($Kind -eq "Folder") { $null = New-Item -ItemType Directory -Path $Path } Else { $null = New-Item -ItemType Junction -Path $Path -Value $Target }
+            If ($Kind -eq "Dangling") { [System.IO.Directory]::Delete($Target) }
+            Try {
+                [OzoISOBase]::TestReparsePoint($Path) | Should -Be $Expected
+            } Finally {
+                [System.IO.Directory]::Delete($Path)
+            }
+        }
+        It "throws, rather than say no, when the item doesn't exist" {
+            { [OzoISOBase]::TestReparsePoint((Join-Path -Path $TestDrive -ChildPath "missing")) } | Should -Throw
+        }
+        It "finds the first link in a folder, or the folder itself, never entering a link, and returns an empty string when there is none" {
+            $Root = Join-Path -Path $TestDrive -ChildPath ("find " + [Guid]::NewGuid().Guid.Substring(0, 8))
+            $null = New-Item -ItemType Directory -Path (Join-Path -Path $Root -ChildPath "a\b")
+            [OzoISOBase]::FindReparsePoint($Root) | Should -BeExactly ""
+            $Link = Join-Path -Path $Root -ChildPath "a\b\link"
+            $null = New-Item -ItemType Junction -Path $Link -Value $TestDrive
+            Try {
+                [OzoISOBase]::FindReparsePoint($Root) | Should -BeExactly $Link
+                [OzoISOBase]::FindReparsePoint($Link) | Should -BeExactly $Link
+            } Finally {
+                [System.IO.Directory]::Delete($Link)
+            }
+        }
+        It "returns the SIDs of the accounts that can change an item, a non-admin owner included, but not Administrators or SYSTEM" {
+            Mock -CommandName Get-Acl -MockWith {
+                $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                $Security.SetSecurityDescriptorSddlForm("O:S-1-5-21-1111111111-2222222222-3333333333-1001D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x2;;;BU)(A;;FR;;;WD)")
+                $Security
+            }
+            @([OzoISOBase]::GetWriterSids("C:\any")) | Should -Be @("S-1-5-32-545", "S-1-5-21-1111111111-2222222222-3333333333-1001")
+        }
+        It "throws when an item's permissions can't be read" {
+            Mock -CommandName Get-Acl -MockWith { Write-Error -Message "Injected ACL failure" -ErrorAction Stop }
+            { [OzoISOBase]::GetWriterSids("C:\any") } | Should -Throw -ExpectedMessage "*Injected ACL failure*"
         }
     }
 }
