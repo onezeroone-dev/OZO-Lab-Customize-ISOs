@@ -15,7 +15,7 @@ Linux ISOs now pass on Hyper-V:** test VMs in rounds 2 and 3, and the human
 reinstalled both real lab VMs from them the same day (round 4), every check
 passed, both ISOs ejected (the global `FIRST-INSTALL.md`).
 
-**1.0.2 on `development` (2026-12-16, Pshelly, not released):** consolidation Phase 2. The script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions and requires both; a linked *Downloads* folder of another desktop account is refused up front; the staging folder is made with `New-OZODirectoryWithSecurity` and its owner checked (D24). 402/402 on 7 and 5.1, PSSA 0 (Pshelly; not yet audited by Contesta). Release only after OZO 1.10.0 and OZOFiles 1.3.0 are on the Gallery. PaulBlart reviewed (LOG.md); his Low is fixed and the human accepted his Medium with a warning (D25): 403/403 on 7 and 5.1, PSSA 0 (Pshelly, 2026-12-16). Next: Contesta audits 1.0.2.
+**1.0.2 on `development` (2026-12-16, Pshelly, not released):** consolidation Phase 2. The script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions and requires both; a linked *Downloads* folder of another desktop account is refused up front; the staging folder is made with `New-OZODirectoryWithSecurity` and its owner checked (D24). 402/402 on 7 and 5.1, PSSA 0 (Pshelly; not yet audited by Contesta). Release only after OZO 1.10.0 and OZOFiles 1.3.0 are on the Gallery. PaulBlart reviewed (LOG.md); his Low is fixed and the human accepted his Medium with a warning (D25): 403/403 on 7 and 5.1, PSSA 0 (Pshelly, 2026-12-16). **Contesta's official audit of 1.0.2 (HEAD 3541647): 403/403 on 7.6.11 and 5.1.26100, exit 0, PSSA 0 on both, green and sound**; 13 of 16 mutants killed, one equivalent, two survivors that show missing tests for the D25 Mount warning (LOG.md, for Pshelly).
 
 **Tests:** 382/382 on 7 and 5.1, exit 0 (consultant, 2026-12-13, after the 1.0.1 fix); Contesta's official
 run for 1.0.1: 382/382 on 7 and 5.1, PSSA 0, **green and sound** (2026-12-13). Before that: 381/381, PSSA 0, **green and sound** (Contesta, 2026-12-12). Commands in [KNOWLEDGE.md](KNOWLEDGE.md), mutants in
@@ -29,12 +29,15 @@ None.
 
 Short jobs, each to a fresh copy (the global `CLAUDE.md`).
 
-1. When the pinned ISOs next change, add tests for mutants P11 and P12
+1. **Pshelly:** two small tests for the D25 Mount warning, from Contesta's
+   1.0.2 audit (mutants C8 and C9, [LOG.md](LOG.md)): it is written with
+   `-Linux` alone, and before any ISO's results.
+2. When the pinned ISOs next change, add tests for mutants P11 and P12
    ([LOG.md](LOG.md)).
-2. **Linny** builds both hands-off plans (`plans/`).
-3. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
+3. **Linny** builds both hands-off plans (`plans/`).
+4. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
    the Linux ISO hand-over paragraph (D22), house style by Commela.
-4. **Publish 1.0.1** (released 2026-12-13, PR #2; `-WhatIf` passed). The
+5. **Publish 1.0.1** (released 2026-12-13, PR #2; `-WhatIf` passed). The
    human publishes:
    `powershell.exe -NoProfile -File .\ozo-publish-powershell.ps1 -Name OZO-Lab-Customize-ISOs -NugetKeySecretName PSGalleryApiKey`
    from OZO-Publish-PowerShell (its JSON already says 1.0.1), then

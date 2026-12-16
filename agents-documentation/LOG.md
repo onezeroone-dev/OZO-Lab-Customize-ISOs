@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Contesta: official audit of 1.0.2, green and sound)
+
+- Agents: Contesta. Scope: dd65a12, 918a4a3, 76d9c90, 3541647 (HEAD); focus on the linked-Downloads refusal, the staging folder via `New-OZODirectoryWithSecurity` and its owner check, the D25 Mount warning, `Requires.Tests.ps1` and the wrappers in `LinuxClasses.Tests.ps1`. Code and tests not edited.
+- Official run, unelevated, with the sibling OZO 1.10.0 (4a3d60d) and OZOFiles 1.3.0 (8ed31d2) `development` repos: **403/403 on 7.6.11 and 5.1.26100.10248** (Pester 6.2.0), exit 0, none skipped; PSSA 1.25.0 0 findings on both.
+- Mutants (scratch copy outside the repo, on 7; removed afterwards), **13 of 16 killed, one equivalent, two survived**: killed C1 refusal never fires, C2 Unchecked not recognised, C3 error ID not split, C4 `StagingCreated` before the read-back (PaulBlart's Low), C5 no `-RequireAdminOwner`, C6 no Mount warning, C7 operator counted as a Mount writer, C10 no `-WhatIf:$false -Confirm:$false` on `New-OZODirectoryWithSecurity` (the confirmation children caught it), C11 `FindReparsePoint` returns `$null`, C12 refused folder not named, C13 no `-ErrorAction Stop` on `Get-OZOUserDownloadsPath`, C14 Zone.Identifier never seen, C15 `#Requires` OZOFiles 1.2.0. Equivalent: C16 `Get-Acl -ErrorAction SilentlyContinue` in `GetWriterSids` (a null ACL still throws at `Get-OZOAclWriter`'s binding).
+- **Missing (minor, Pshelly):** C8, Mount warning only when `-AD`, and C9, Mount warning written after the builds, both survived. The only test (`Tests/Unit/CustomizeISOs.Tests.ps1:1138`) runs `-AD` and checks content, not order. Add: the same Mount ACL with `-Linux` alone (expect the one warning, Linux results Success, exit 0); and in the `-AD` test, assert the warning's index in `$global:OZOTestLog` is below the first `results:` entry (D25: "before any ISO is built").
+- Note (Pshelly): `Tests/Unit/LinuxClasses.Tests.ps1:132` pins the read-back's code text; the behaviour is already proven by the two owner tests (killed C5), so this one only breaks on a harmless reword. Optional to drop.
+
 ## 2026-12-16 (Pshelly: PaulBlart's 1.0.2 findings; D25)
 
 - Agents: Pshelly. Still 1.0.2.
