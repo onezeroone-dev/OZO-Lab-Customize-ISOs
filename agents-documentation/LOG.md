@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-17 (Contesta: pre-publication re-run at `8abf332`; green)
+
+- Agents: Contesta. Code and tests not edited.
+- Official run, unelevated, the documented commands from the repo root: **403 passed on Windows PowerShell 5.1.26100.10248 and PowerShell 7.6.11** (Pester 6.2.0, Windows 11 10.0.26300), exit 0, none skipped. Covers `72b168d`, `8abf332`, made after the audit.
+- Refusal: with only OZO 1.9.1 and OZOFiles 1.2.0 installed, all 8 `Requires.Tests.ps1` tests ran (none skipped) and passed, the child-process refusals included.
+
 ## 2026-12-16 (Pshelly: RQ3 probe hardened, from Contesta's Prerequisites audit)
 
 - Agents: Pshelly. Tests only; script unchanged.
