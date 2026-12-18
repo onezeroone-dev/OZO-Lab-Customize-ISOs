@@ -2,7 +2,7 @@
     .SYNOPSIS
     Runs the OZO-Lab-Customize-ISOs unit tests.
     .DESCRIPTION
-    Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock the disk-image, DISM, file-move, oscdimg and mountvol commands and OZOLogger, so they need no elevation and never mount or build an ISO; they must not be run in an elevated session. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
+    Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock the disk-image, DISM, file-move, oscdimg and mountvol commands and OZOLogger, so they need no elevation and never mount or build an ISO; they must not be run in an elevated session. They use the development OZO and OZOFiles modules, cloned beside this repo. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
 
     The script exits with 0 only when the whole run passed. Otherwise it exits with the number of failed tests, containers and blocks (at least 1), so a test file that fails to load also fails the run. It writes a warning naming each skipped test, with the reason given to Set-ItResult -Skipped -Because, if any; skipped tests don't change the exit code. It refuses to run in an elevated session, exiting with 1, so that a mock that fails to load can never mount or build an ISO.
     .PARAMETER Output

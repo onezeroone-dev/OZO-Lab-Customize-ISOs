@@ -37,7 +37,7 @@ The installation operator then runs `ozo-lab-implement-prerequisites -Installati
   - for the Windows ISOs, the Windows ADK Deployment Tools, which include `oscdimg.exe`, and the Windows evaluation ISOs, `microsoft-windows-client-evaluation.iso` and `microsoft-windows-server-evaluation.iso`, in the lab folder's `ISO` folder;
   - for the Linux ISOs, the Linux installer ISOs, `almalinux.iso` (AlmaLinux 10.3, the boot ISO) and `debian.iso` (Debian 13.8.0, the netinst ISO), in the same `ISO` folder. The script customizes exactly these versions, and checks their SHA-256 hashes.
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
-- The [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
+- The [OZO](https://github.com/onezeroone-dev/OZO-PowerShell-Module) module, version 1.10.0 or later, the [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.3.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
 - About 30 GB of free space on the drive with the lab folder, to build all four ISOs. The finished ISOs take about 13 GB in your *Downloads* folder.
 
 A lab folder from an earlier version of the lab, `C:\ozo-ad-lab`, still works for the Windows ISOs: if `C:\ozo-lab` doesn't exist, the script uses it. It doesn't have the files for the Linux ISOs, so add `-AD`.
@@ -46,7 +46,7 @@ A lab folder from an earlier version of the lab, `C:\ozo-ad-lab`, still works fo
 This script is published to the [PowerShell Gallery](https://learn.microsoft.com/powershell/gallery/overview). In an Administrator PowerShell session, run:
 
 ```powershell
-Install-Module -Name OZOLogger
+Install-Module -Name OZO, OZOFiles, OZOLogger
 Install-Script -Name ozo-lab-customize-isos
 ```
 
@@ -150,6 +150,8 @@ The ISOs go to the *Downloads* folder of the account signed in to the desktop, w
 
 The script finds that account from the one that File Explorer runs as; only Windows' own `explorer.exe`, in the Windows folder, counts. If File Explorer runs as more than one account in this session, the script can't tell whose *Downloads* folder to use, so it builds nothing, names the accounts and exits with `1`. Close the File Explorer windows of every account but yours, or sign out and back in, and run the script again.
 
+If that account isn't the one running the script, and its *Downloads* folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with `1`, because an elevated script could follow a link in another account's folder anywhere. Make it an ordinary folder and run the script again. (Version 1.0.1 looked through the link before refusing each ISO, and used the running account's *Downloads* folder when the link's target was gone.)
+
 While a finished ISO is still in the lab's `ISO` folder, the script unblocks it and gives it its own permissions: full control for the account signed in to the desktop, Administrators and SYSTEM, with nothing inherited. Then it moves the ISO, and never changes its permissions after that. It refuses to save the ISO if the *Downloads* folder, or any folder above it, is a junction or symbolic link.
 
 ### ISOs that already exist
@@ -173,7 +175,7 @@ The script leaves the ISO where it is if an ISO with the same name is already in
 ### Safeguards
 - **The build folders are only read.** The operator can edit them without elevating, and could even replace one with a junction. So the script refuses a build folder that is, or holds, a junction or symbolic link, copies it with `robocopy` without following any, and checks the copy for them again. It never writes, moves or deletes anything in a build folder.
 - **Only administrators can change the staging folder.** It is in `Mount`, on the same drive as the lab, so moving files out of it is quick. A staging folder left by an interrupted run is removed first.
-- **The lab folder should be closed to other accounts.** If accounts other than administrators and the operator can change it, as they can an older `C:\ozo-ad-lab`, the script warns, but still builds.
+- **The lab folder should be closed to other accounts.** If accounts other than administrators and the operator can change it, as they can an older `C:\ozo-ad-lab`, the script warns, but still builds. It warns too if they can change the `Mount` folder, because one of them could replace it with a link during a build and redirect the script's elevated writes; `ozo-lab-implement-prerequisites -Customization` creates a lab folder without this risk.
 - **The evaluation ISOs never get a drive letter.** A drive letter appears in File Explorer, and a window opened on it keeps the ISO in use, so it can't be dismounted. `Mount` also keeps the lab folder's administrators-only permissions.
 - **The script cleans up after itself.** It removes the mount point and dismounts the evaluation ISO even after a failure. If an earlier run was interrupted (for example by a restart), it removes the mount point that run left, and dismounts an evaluation ISO that is still mounted; it says so in its messages.
 - **It doesn't delete files it didn't create in `Mount`.** If the folder for a mount point has files in it, the script refuses to use it, and asks you to remove it. If `Mount` itself is missing, run `ozo-lab-implement-prerequisites -Customization` again, which creates it.
@@ -186,7 +188,7 @@ The script writes its messages through OZOLogger, and ends with one of these exi
 |Exit code|Meaning|
 |---------|-------|
 |`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, nothing is built. An ISO that isn't built because you used `-WhatIf`, or declined it at the `-Confirm` prompt, isn't a failure: the script says so, and it doesn't make the exit code `1`.|
-|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used; File Explorer runs as more than one account; an unexpected error stopped the script.|
+|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used; File Explorer runs as more than one account; the *Downloads* folder of the account signed in to the desktop is a junction or symbolic link, or can't be checked for one; an unexpected error stopped the script.|
 
 Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`.
 
@@ -218,7 +220,7 @@ Before you give the Linux ISOs to anyone outside your organisation, or publish t
 To report a security problem in this script, see [SECURITY.md](SECURITY.md).
 
 ## Running the tests
-The unit tests are in the `Tests\Unit` folder and use [Pester](https://pester.dev) 5.5 or later. They replace the disk image, Windows image and file commands, oscdimg, mountvol and OZOLogger with test doubles, so they don't need the ADK or any ISO, and they never mount or build anything. They must not be run in an elevated session, and the test script refuses to run in one. From the repository root, in a session that isn't elevated, run them in both PowerShell 7 and Windows PowerShell 5.1:
+The unit tests are in the `Tests\Unit` folder and use [Pester](https://pester.dev) 5.5 or later. They replace the disk image, Windows image and file commands, oscdimg, mountvol and OZOLogger with test doubles, so they don't need the ADK or any ISO, and they never mount or build anything. They use the development OZO and OZOFiles modules, which must be cloned beside this repository (`..\OZO-PowerShell-Module` and `..\OZOFiles-PowerShell-Module`, on their `development` branches), never a copy from the PowerShell Gallery; they stop if either is missing or older than the script requires. The tests in `Tests\Unit\Requires.Tests.ps1` run a copy of the script in a new Windows PowerShell 5.1 and PowerShell 7 process, to check its module prerequisites and exit codes. They must not be run in an elevated session, and the test script refuses to run in one. From the repository root, in a session that isn't elevated, run them in both PowerShell 7 and Windows PowerShell 5.1:
 
 ```powershell
 pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1

@@ -1,9 +1,9 @@
 #Requires -Version 5.1
-#Requires -Modules @{ModuleName="OZOLogger";ModuleVersion="1.2.1"}
+#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.10.0"},@{ModuleName="OZOFiles";ModuleVersion="1.3.0"},@{ModuleName="OZOLogger";ModuleVersion="1.2.1"}
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
-    .VERSION 1.0.1
+    .VERSION 1.0.2
     .GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
@@ -63,13 +63,13 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-ii-customize-the-installer-isos/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOLogger module, version 1.2.1 or later, and, for the Windows ISOs, the Windows ADK Deployment Tools. The Windows ISOs it builds contain Microsoft evaluation software, so Microsoft's licence terms for that software apply to them; don't publish them.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZO module (1.10.0 or later), the OZOFiles module (1.3.0 or later) and the OZOLogger module (1.2.1 or later), and, for the Windows ISOs, the Windows ADK Deployment Tools. The Windows ISOs it builds contain Microsoft evaluation software, so Microsoft's licence terms for that software apply to them; don't publish them.
 
     For each Windows ISO, the script copies the build folder (Builds\Windows Client or Builds\Windows Server, where the operator edits the answer file and build scripts) into a new staging folder in the lab's Mount folder that only administrators can change. It copies without following junctions or symbolic links, refuses a build folder that is, or holds, one (the operator can turn a build folder into a junction), and never writes, moves or deletes anything in the build folder. It then mounts the evaluation ISO without a drive letter at a folder in the lab's Mount folder (for example C:\ozo-lab\Mount\microsoft-windows-client-evaluation), so it never appears in File Explorer as a drive, and copies its contents into the staging folder, where the ISO's files replace any of the operator's files with the same name. It keeps only the Windows edition the lab uses (index 1 of the client evaluation ISO, index 2 of the server evaluation ISO) and creates the ISO with oscdimg. The staging folder is removed at the end, even after a failure, so the build needs no more disk space than earlier versions, which copied the evaluation ISO into the build folder.
 
     For each Linux ISO, the script copies the build folder (Builds\AlmaLinux or Builds\Debian, where the operator edits the kickstart or preseed file) into a staging folder in the same way, then copies the installer ISO there and checks that it is exactly the version this script was written for (AlmaLinux 10.3 or Debian 13.8.0); it can't customize any other. It adds the kickstart or preseed file to the copy, replaces the boot menu with one that starts installing after 60 seconds, and checks that nothing else changed. It needs neither the ADK nor any other tool. Files in the build folder that the ISO doesn't use are ignored, with a warning. The ISOs are for UEFI VMs, such as Hyper-V's Generation 2 VMs.
 
-    The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds.
+    The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If the desktop account isn't the one running the script and its Downloads folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with 1. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds. It also warns, and still builds, if they can change the Mount folder, because one of them could replace it with a link during a build and redirect the script's elevated writes; ozo-lab-implement-prerequisites -Customization creates a lab folder without this risk.
 
     The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it. It is skipped by its name alone; the script doesn't check what is in it. If a folder there, or a link to one, has the ISO's name, the ISO is not built or saved. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
 
@@ -143,11 +143,12 @@ Class Main {
         }
         # Set the operator: the account the desktop is signed in as, which may not be the elevated account running this script; the ISOs go to its Downloads folder (D9)
         [String] $CurrentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        [String[]] $DesktopSids = [Main]::GetDesktopSids()
+        # Get the accounts File Explorer runs as in this session; the module function counts only Windows' own explorer.exe, returns none when any owner can't be read, and never guesses; @() keeps an empty result an array
+        [String[]] $DesktopSids = @(Get-OZODesktopUserSid)
         # Determine if Explorer runs as more than one account in this session; then the operator is unknown, so refuse (the human, 2026-12-07)
         If ($DesktopSids.Count -gt 1) {
             # Several accounts; log the refusal naming each, set the exit code and build nothing
-            $this.ozoLogger.Write(("Refusing to build the ISOs, because File Explorer runs as more than one account in this session: " + (@($DesktopSids | ForEach-Object { [Main]::GetAccountName($_) + " (" + $_ + ")" }) -join " and ") + ". The script can't tell which account the ISOs are for. Close the File Explorer windows of every account but yours, or sign out and back in, and run this script again."),"Error")
+            $this.ozoLogger.Write(("Refusing to build the ISOs, because File Explorer runs as more than one account in this session: " + (@($DesktopSids | ForEach-Object { (Resolve-OZOAccountName -Sid $_) + " (" + $_ + ")" }) -join " and ") + ". The script can't tell which account the ISOs are for. Close the File Explorer windows of every account but yours, or sign out and back in, and run this script again."),"Error")
             $this.ExitCode = 1
             $this.ozoLogger.Write("Process complete.","Information")
             return
@@ -159,11 +160,42 @@ Class Main {
         $this.downloadsDirectory = (Join-Path -Path $Env:USERPROFILE -ChildPath "Downloads")
         # Determine if the desktop is signed in as another account than the one running the script
         If ([String]::IsNullOrEmpty($OperatorSid) -eq $false -And $OperatorSid -ne $CurrentSid) {
-            # Desktop account differs; find its Downloads folder
-            [String] $OperatorDownloads = [Main]::GetDownloadsDirectory($OperatorSid)
-            [String] $OperatorName = [Main]::GetAccountName($OperatorSid)
+            # Desktop account differs; get its name and find its Downloads folder
+            [String] $OperatorName = (Resolve-OZOAccountName -Sid $OperatorSid)
+            [String] $OperatorDownloads = ""
+            [String] $Refusal = ""
+            # Try to find its Downloads folder; the module function returns only an ordinary folder, and refuses one that is a link, or can't be checked for one, with an error whose target is the folder (the human, 2026-12-16: refuse a linked Downloads folder)
+            Try {
+                $OperatorDownloads = [String](Get-OZOUserDownloadsPath -Sid $OperatorSid -ErrorAction Stop)
+                # Success
+            } Catch {
+                # Failure; get the error's ID, without the function name that follows it
+                [String] $ErrorId = ([String]$_.FullyQualifiedErrorId -split ",")[0]
+                # Determine if the folder was refused as a link
+                If ($ErrorId -eq "OZODownloadsPathIsLink") {
+                    # Folder is a link; keep the reason and the folder, so the message can name it
+                    $Refusal = "is a junction or symbolic link (a reparse point)"
+                    $OperatorDownloads = [String]$_.TargetObject
+                # ElseIf determine if the folder was refused because it can't be checked for a link
+                } ElseIf ($ErrorId -eq "OZODownloadsPathUnchecked") {
+                    # Folder can't be checked; keep the reason and the folder, so the message can name it
+                    $Refusal = "can't be checked for a junction or symbolic link"
+                    $OperatorDownloads = [String]$_.TargetObject
+                } Else {
+                    # Another failure; treat the folder as not found, so the warning below follows
+                    $OperatorDownloads = ""
+                }
+            }
+            # Determine if the module function refused the folder; an elevated run must never write into, or look through, a link in another account's folder
+            If ([String]::IsNullOrEmpty($Refusal) -eq $false) {
+                # Folder was refused; log the refusal naming it, set the exit code and build nothing
+                $this.ozoLogger.Write(("Refusing to build the ISOs, because " + $OperatorDownloads + ", the Downloads folder of " + $OperatorName + ", who is signed in to this desktop, " + $Refusal + ". An elevated run could follow a link in another account's folder anywhere, such as to a system folder or another computer. Make it an ordinary folder and run this script again. No ISO was built."),"Error")
+                $this.ExitCode = 1
+                $this.ozoLogger.Write("Process complete.","Information")
+                return
+            }
             # Determine if its Downloads folder was found
-            If ([String]::IsNullOrEmpty($OperatorDownloads) -eq $false -And (Test-Path -LiteralPath $OperatorDownloads -PathType Container) -eq $true) {
+            If ([String]::IsNullOrEmpty($OperatorDownloads) -eq $false) {
                 # Downloads folder found; use it and log it
                 $this.downloadsDirectory = $OperatorDownloads
                 $this.ozoLogger.Write(("Saving the ISOs in " + $OperatorDownloads + ", the Downloads folder of " + $OperatorName + ", who is signed in to this desktop."),"Information")
@@ -215,6 +247,13 @@ Class Main {
         If ($Writers.Count -gt 0) {
             # Other accounts can change it; warn
             $this.ozoLogger.Write(($this.labDirectory + " can be changed by " + ($Writers -join ", ") + ", not only by administrators and the operator, so another account could change the answer files and build scripts that go into the ISOs. To build from a folder that only administrators can change, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab, and copy your changes into its Builds folder."),"Warning")
+        }
+        # Determine if accounts other than administrators and the operator can change the Mount folder, as they can in a C:\ozo-ad-lab from earlier versions; warn, but keep building, for backwards compatibility (an accepted risk, D25)
+        [String] $MountDirectory = Join-Path -Path $this.labDirectory -ChildPath "Mount"
+        [String[]] $MountWriters = [Main]::GetOtherWriters($MountDirectory,$OperatorSid)
+        If ($MountWriters.Count -gt 0) {
+            # Other accounts can change it; warn, naming the risk and the fix
+            $this.ozoLogger.Write(($MountDirectory + " can be changed by " + ($MountWriters -join ", ") + ", not only by administrators and the operator. The script builds anyway, but while an ISO is being built, another account on this computer could replace Mount with a junction or symbolic link and redirect this script's elevated writes and deletions to a folder of its choosing. To remove this risk, run ozo-lab-implement-prerequisites -Customization, which creates C:\ozo-lab with a Mount folder that only administrators can change, and copy your changes into its Builds folder."),"Warning")
         }
         # Determine if the Windows ISOs are to be built
         If ($BuildAD -eq $true) {
@@ -286,73 +325,6 @@ Class Main {
         # Log a process end message
         $this.ozoLogger.Write("Process complete.","Information")
     }
-    # METHODS: TestSidFormat static method
-    static [Boolean] TestSidFormat([String]$Sid) {
-        # Return whether the text is a SID made only of S-1- and digits and hyphens, so it is safe in a CIM filter
-        return ($Sid -match '\AS-1-[0-9-]+\z')
-    }
-    # METHODS: GetDesktopSids static method
-    static [String[]] GetDesktopSids() {
-        # Try to read the owner SIDs of the Windows File Explorer processes in this session; only $Env:SystemRoot\explorer.exe counts, so a program named explorer.exe elsewhere can't pose as the desktop; never guess the desktop account
-        [System.Collections.Generic.List[String]] $Sids = @()
-        Try {
-            [Int32] $SessionId = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
-            [String] $ExplorerPath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe")
-            # Iterate over this session's explorer.exe processes; skip any that isn't Windows' own
-            ForEach ($Explorer in @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='explorer.exe' AND SessionId=" + $SessionId) -ErrorAction Stop)) {
-                # Determine if it isn't Windows' own
-                If ([String]::IsNullOrEmpty([String]$Explorer.ExecutablePath) -eq $true -Or [String]::Equals([String]$Explorer.ExecutablePath,$ExplorerPath,[System.StringComparison]::OrdinalIgnoreCase) -eq $false) { continue }
-                # Get the owner; Invoke-CimMethod obeys -WhatIf and -Confirm, so turn both off: this only reads, and -WhatIf must find the same desktop account as a real run
-                $Owner = Invoke-CimMethod -InputObject $Explorer -MethodName GetOwnerSid -WhatIf:$false -Confirm:$false -ErrorAction Stop
-                # Determine if the owner couldn't be read; then the desktop account is unknown
-                If ($null -eq $Owner -Or [Int32]$Owner.ReturnValue -ne 0 -Or [Main]::TestSidFormat([String]$Owner.Sid) -eq $false) {
-                    # Owner couldn't be read; return no account
-                    return [String[]]@()
-                }
-                # Determine if the owner isn't in the list yet; keep each one once
-                If ($Sids -notcontains [String]$Owner.Sid) { $Sids.Add([String]$Owner.Sid) }
-            }
-        } Catch {
-            # Failure; the desktop account is unknown
-            return [String[]]@()
-        }
-        # Return the owners
-        return $Sids.ToArray()
-    }
-    # METHODS: GetDownloadsDirectory static method
-    static [String] GetDownloadsDirectory([String]$Sid) {
-        # Try to find the account's profile folder; the SID was checked to hold only digits and hyphens, so it is safe in the filter
-        Try {
-            # Determine if the SID isn't well formed
-            If ([Main]::TestSidFormat($Sid) -eq $false) {
-                # SID isn't well formed; return an empty string
-                return ""
-            }
-            # Get the account's profile
-            $UserProfile = @(Get-CimInstance -ClassName Win32_UserProfile -Filter ("SID='" + $Sid + "'") -ErrorAction Stop)
-            # Determine if the profile wasn't found
-            If ($UserProfile.Count -eq 0 -Or [String]::IsNullOrEmpty([String]$UserProfile[0].LocalPath) -eq $true) {
-                # Profile wasn't found; return an empty string
-                return ""
-            }
-            # Success; return its Downloads folder
-            return (Join-Path -Path ([String]$UserProfile[0].LocalPath) -ChildPath "Downloads")
-        } Catch {
-            # Failure; return an empty string
-            return ""
-        }
-    }
-    # METHODS: GetAccountName static method
-    static [String] GetAccountName([String]$Sid) {
-        # Try to translate the SID to an account name
-        Try {
-            # Success; return the account name
-            return (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid).Translate([System.Security.Principal.NTAccount]).Value
-        } Catch {
-            # Failure; return the SID itself
-            return $Sid
-        }
-    }
     # METHODS: GetOtherWriters static method
     static [String[]] GetOtherWriters([String]$LabDir,[String]$OperatorSid) {
         # Set up the accounts found
@@ -368,7 +340,7 @@ Class Main {
             ForEach ($Sid in [OzoISOBase]::GetWriterSids($LabDir)) {
                 # Determine if this account is the operator
                 If ($Sid -eq $OperatorSid) { continue }
-                [String] $Name = [Main]::GetAccountName($Sid)
+                [String] $Name = (Resolve-OZOAccountName -Sid $Sid)
                 # Determine if the name isn't in the list yet
                 If ($Writers -notcontains $Name) { $Writers.Add($Name) }
             }
@@ -497,76 +469,22 @@ Class OzoISOBase {
     }
     # METHODS: TestReparsePoint static method
     static [Boolean] TestReparsePoint([String]$Path) {
-        # Return whether the item itself is a reparse point (a mount point, junction or symbolic link), without following it; load-bearing, because the operator can turn a build folder into a junction (Implement-Prerequisites D22)
-        return (([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+        # Return whether the item itself is a reparse point (a mount point, junction or symbolic link), without following it; the module function reads the item's own attributes and throws the original error if it doesn't exist or can't be read; load-bearing, because the operator can turn a build folder into a junction (Implement-Prerequisites D22)
+        return (@(Get-OZOReparsePoint -LiteralPath $Path -ErrorAction Stop).Count -gt 0)
     }
     # METHODS: FindReparsePoint static method
     static [String] FindReparsePoint([String]$Path) {
-        # Return the first junction or symbolic link inside the folder, or an empty string, stopping at the first match because Windows PowerShell 5.1 follows junctions with -Recurse; load-bearing, because the operator can turn any folder under Builds into a junction (Implement-Prerequisites D22)
-        $Link = Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction Stop | Where-Object { ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 } | Select-Object -First 1
-        # Determine if one was found
-        If ($null -eq $Link) {
-            # None found; return an empty string
-            return ""
-        }
+        # Return the first junction or symbolic link that is the folder or is inside it, or an empty string; the module function never enters a link, stops at the first match and throws if a folder can't be listed; load-bearing, because the operator can turn any folder under Builds into a junction (Implement-Prerequisites D22)
+        [String] $Link = (Get-OZOReparsePoint -LiteralPath $Path -Recurse -ErrorAction Stop | Select-Object -First 1)
+        # Determine if none was found; a [String] method can return $null, so return an empty string, as earlier versions did
+        If ([String]::IsNullOrEmpty($Link) -eq $true) { return "" }
         # Return its path
-        return [String]$Link.FullName
-    }
-    # METHODS: NewAdminOnlySecurity static method
-    static [System.Security.AccessControl.DirectorySecurity] NewAdminOnlySecurity() {
-        # Build a protected ACL owned by Administrators that gives Administrators and SYSTEM full control
-        $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
-        $Administrators = New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-32-544"
-        $Security.SetOwner($Administrators)
-        $Security.SetAccessRuleProtection($true,$false)
-        # Iterate over Administrators and SYSTEM; give each full control
-        ForEach ($Sid in @("S-1-5-32-544","S-1-5-18")) {
-            $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid),"FullControl","ContainerInherit,ObjectInherit","None","Allow"))
-        }
-        # Return
-        return $Security
-    }
-    # METHODS: TestAdminOnlyAcl static method
-    static [Boolean] TestAdminOnlyAcl([Object]$Acl) {
-        # Return true when inheritance is blocked and only Administrators and SYSTEM have entries
-        # Determine if the folder can inherit permissions
-        If ([Boolean]$Acl.AreAccessRulesProtected -eq $false) { return $false }
-        # Iterate over the entries
-        ForEach ($Rule in @($Acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))) {
-            # Determine if the entry is for another account
-            If (@("S-1-5-32-544","S-1-5-18") -notcontains $Rule.IdentityReference.Value) { return $false }
-        }
-        # Return
-        return $true
+        return $Link
     }
     # METHODS: GetWriterSids static method
     static [String[]] GetWriterSids([String]$Path) {
-        # Return the SID of each account other than Administrators and SYSTEM that a file or folder's permissions allow to change it, inherited entries included, because a folder from earlier versions inherits from the drive; throws if the permissions can't be read
-        [System.Collections.Generic.List[String]] $Sids = @()
-        $Acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
-        # Iterate over the entries
-        ForEach ($Rule in @($Acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))) {
-            [String] $Sid = $Rule.IdentityReference.Value
-            # Determine if the entry is a Deny entry, or for Administrators, SYSTEM, CREATOR OWNER (which only stands in for the creator of each new item) or OWNER RIGHTS (which limits an owner)
-            If ([String]$Rule.AccessControlType -ne "Allow" -Or @("S-1-5-32-544","S-1-5-18","S-1-3-0","S-1-3-4") -contains $Sid) { continue }
-            # Read the access mask as an unsigned number; generic rights read as negative numbers
-            [Int64] $Mask = [Int64][BitConverter]::ToUInt32([BitConverter]::GetBytes([Int32]$Rule.FileSystemRights),0)
-            # Determine if the entry grants any write right: WriteData, AppendData, WriteExtendedAttributes, DeleteSubdirectoriesAndFiles, WriteAttributes, Delete, ChangePermissions, TakeOwnership, GENERIC_ALL or GENERIC_WRITE; keep each account once
-            If (($Mask -band [Int64]1343029590) -ne 0 -And $Sids -notcontains $Sid) { $Sids.Add($Sid) }
-        }
-        # Return the SIDs
-        return $Sids.ToArray()
-    }
-    # METHODS: TestDownloadMark static method
-    static [Boolean] TestDownloadMark([String]$Path) {
-        # Return whether the file has a Zone.Identifier stream, which Windows adds to a file that came from the internet or another computer
-        Try {
-            $null = Get-Item -LiteralPath $Path -Stream "Zone.Identifier" -Force -ErrorAction Stop
-            return $true
-        } Catch {
-            # File has no mark, or it can't be read; return false
-            return $false
-        }
+        # Return the SID of each account other than Administrators and SYSTEM that a file or folder's permissions allow to change it, inherited entries and a non-admin owner included, because a folder from earlier versions inherits from the drive; throws if the permissions can't be read (Get-Acl stops); the module function counts the same write rights as earlier versions, and also a non-admin owner, who can change the permissions
+        return [String[]]@(Get-OZOAclWriter -AclObject (Get-Acl -LiteralPath $Path -ErrorAction Stop) | ForEach-Object { [String]$_.Sid })
     }
     # METHODS: FlushFile static method
     static [Void] FlushFile([String]$Path) {
@@ -577,22 +495,6 @@ Class OzoISOBase {
             $Stream.Flush($true)
         } Finally {
             $Stream.Dispose()
-        }
-    }
-    # METHODS: NewDirectoryWithSecurity static method
-    static [Void] NewDirectoryWithSecurity([String]$Path,[System.Security.AccessControl.DirectorySecurity]$Security) {
-        # Determine if the path already exists; the .NET methods return an existing folder without applying the ACL, so the folder must be new
-        If ([System.IO.Directory]::Exists($Path) -eq $true -Or [System.IO.File]::Exists($Path) -eq $true) {
-            throw ("'" + $Path + "' already exists")
-        }
-        # Determine if .NET Framework's CreateDirectory accepts an ACL (Windows PowerShell 5.1); .NET 6 and later moved that to FileSystemAclExtensions (PowerShell 7)
-        If ($null -ne [System.IO.Directory].GetMethod("CreateDirectory",[Type[]]@([String],[System.Security.AccessControl.DirectorySecurity]))) {
-            # .NET Framework; create the folder with its ACL
-            $null = [System.IO.Directory]::CreateDirectory($Path,$Security)
-        } Else {
-            # .NET 6 or later; look the type up by name, because .NET Framework doesn't have it and a class resolves type literals when the script is parsed
-            $Extensions = "System.IO.FileSystemAclExtensions" -as [Type]
-            $null = $Extensions::Create((New-Object -TypeName System.IO.DirectoryInfo -ArgumentList $Path),$Security)
         }
     }
     # METHODS: TestISOName method
@@ -630,7 +532,7 @@ Class OzoISOBase {
             $this.SaveKeptISO($OutputPath,$MovePath,$OperatorSid)
         } ElseIf ($InDownloads -eq $true -And $this.TestDownloadsFolder($MovePath) -eq $true) {
             # ISO exists in Downloads, and the folder isn't a link that the elevated unblock could follow; determine if the ISO is marked as downloaded, before unblocking it removes the mark; this script's own ISOs never are, so warn, but carry on, because a colleague may have built it (D16)
-            If ([OzoISOBase]::TestDownloadMark($MovePath) -eq $true) {
+            If ((Test-OZOZoneIdentifier -LiteralPath $MovePath) -eq $true) {
                 # ISO is marked; record a warning
                 $this.Warnings.Add(($MovePath + " already exists and is marked as downloaded from the internet or another computer. This run didn't build or check it, so use it only if you trust where it came from"))
             }
@@ -679,7 +581,7 @@ Class OzoISOBase {
                 $this.Prepared = ($FileSids -contains $OperatorSid)
                 # Determine if anyone but administrators can change the folders, or anyone but administrators and the operator can change the ISO
                 [String[]] $Others = @(@([OzoISOBase]::GetWriterSids($LabDir)) + @([OzoISOBase]::GetWriterSids($ISODir)) + @($FileSids | Where-Object { $_ -ne $OperatorSid }) | Select-Object -Unique)
-                If ($Others.Count -gt 0) { $Reason = ("it, or the folder it's in, can be changed by " + (@($Others | ForEach-Object { [Main]::GetAccountName($_) }) -join ", ")) }
+                If ($Others.Count -gt 0) { $Reason = ("it, or the folder it's in, can be changed by " + (@($Others | ForEach-Object { (Resolve-OZOAccountName -Sid $_) }) -join ", ")) }
             }
         } Catch {
             # Failure; never move an ISO that couldn't be checked
@@ -739,7 +641,7 @@ Class OzoISOBase {
             # Determine if a staging folder is left over; checked without following it
             If ([OzoISOBase]::TestEntry($StagingDir) -eq $true) {
                 # Determine if it is, or holds, a junction or symbolic link; this script never creates one, so leave it alone rather than delete through it elevated (keep this check; Implement-Prerequisites D22)
-                If ([OzoISOBase]::TestReparsePoint($StagingDir) -eq $true -Or [String]::IsNullOrEmpty([OzoISOBase]::FindReparsePoint($StagingDir)) -eq $false) {
+                If ([String]::IsNullOrEmpty([OzoISOBase]::FindReparsePoint($StagingDir)) -eq $false) {
                     # Staging folder is, or holds, a link; record it
                     $this.Messages.Add(($StagingDir + " is, or holds, a junction or symbolic link, which this script never creates; remove it and run this script again"))
                     return $false
@@ -748,14 +650,15 @@ Class OzoISOBase {
                 $this.Messages.Add(("Removing the staging folder " + $StagingDir + " left by an interrupted earlier run"))
                 Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction Stop
             }
-            # Create the staging folder with its admin-only ACL in one step, so it is never open to other accounts
-            [OzoISOBase]::NewDirectoryWithSecurity($StagingDir,[OzoISOBase]::NewAdminOnlySecurity())
-            $this.StagingCreated = $true
-            # Determine if the folder isn't admin-only; then another account changed it first
-            If ([OzoISOBase]::TestAdminOnlyAcl((Get-Acl -LiteralPath $StagingDir -ErrorAction Stop)) -eq $false) {
-                # Folder isn't admin-only; throw
-                throw "it isn't restricted to administrators"
+            # Create the staging folder with its admin-only ACL, owned by Administrators, in one step, so it is never open to other accounts; the module function throws if anything is already there, if Mount or a folder above it is a link, or if the new folder's entries or owner aren't the ones asked for, so a folder another account made in the moment after the removal is never used (OZOFiles review #5); the operator already confirmed this ISO, so the function doesn't ask again, and -WhatIf never reaches here
+            $null = New-OZODirectoryWithSecurity -LiteralPath $StagingDir -Security (New-OZOAdminOnlyDirectorySecurity) -WhatIf:$false -Confirm:$false -ErrorAction Stop
+            # Determine if the folder isn't admin-only or isn't owned by Administrators or SYSTEM, which means another account changed it first
+            If ((Test-OZOAdminOnlyAcl -AclObject (Get-Acl -LiteralPath $StagingDir -ErrorAction Stop) -RequireAdminOwner) -eq $false) {
+                # Folder isn't admin-only or admin-owned; throw, leaving it in place, because this script can't trust it
+                throw "it isn't restricted to administrators, or isn't owned by Administrators or SYSTEM (any other owner could change its permissions); it was left in place, so check who changed it, delete it and run this script again"
             }
+            # Folder is admin-only and admin-owned; mark it as created, so the clean-up removes it
+            $this.StagingCreated = $true
         } Catch {
             # Failure; record it
             $this.Messages.Add(("Failed to create the staging folder " + $StagingDir + " with error " + $_))
