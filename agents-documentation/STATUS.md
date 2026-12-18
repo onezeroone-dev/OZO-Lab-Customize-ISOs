@@ -1,5 +1,9 @@
 # Status: resume here
 
+**Released: v1.0.2** (2026-12-18, PR #3, merge `1691a76`, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.0.2),
+consolidation Phase 4. Not yet on the PowerShell Gallery when written: the
+human publishes with OZO-Publish-PowerShell 2.0.2, then the consultant verifies.
+
 Last handoff: 2026-12-13
 
 `ozo-lab-customize-isos.ps1` **1.0.1** (1.0.0 released 2026-12-13 but refused by the Gallery: description over 4000 characters; D23) builds the two
