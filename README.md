@@ -152,7 +152,7 @@ The script finds that account from the one that File Explorer runs as; only Wind
 
 If that account isn't the one running the script, and its *Downloads* folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with `1`, because an elevated script could follow a link in another account's folder anywhere. Make it an ordinary folder and run the script again. (Version 1.0.1 looked through the link before refusing each ISO, and used the running account's *Downloads* folder when the link's target was gone.)
 
-While a finished ISO is still in the lab's `ISO` folder, the script unblocks it and gives it its own permissions: full control for the account signed in to the desktop, Administrators and SYSTEM, with nothing inherited. Then it moves the ISO, and never changes its permissions after that. It refuses to save the ISO if the *Downloads* folder, or any folder above it, is a junction or symbolic link.
+While a finished ISO is still in the lab's `ISO` folder, the script unblocks it and gives it its own permissions: full control for the account signed in to the desktop, Administrators and SYSTEM, with nothing inherited. Hyper-V's virtual machines (VMs) also get read access, so a VM can start from an ISO that was rebuilt after it was attached to the VM, with no extra step; they can't change the ISO. Then it moves the ISO, and never changes its permissions after that. It refuses to save the ISO if the *Downloads* folder, or any folder above it, is a junction or symbolic link.
 
 ### ISOs that already exist
 Before it builds an ISO, the script looks for one with the same name:
@@ -229,10 +229,22 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests
 
 The test script exits with `0` only when the whole run passed. Otherwise it exits with the number of failed tests, test files and setup blocks (at least `1`), so a test file that fails to load also fails the run. It writes a warning for each skipped test; skipped tests don't change the exit code. In an elevated session, it refuses to run and exits with `1`. Add `-Output Detailed` to list every test. To install Pester, run `Install-Module -Name Pester -Scope CurrentUser -Force -SkipPublisherCheck`; `-Force` installs it beside the Pester 3.4.0 that ships with Windows.
 
-The live tests in `Tests\Live` mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. They never touch the lab folder. They need an elevated session and the ADK, and skip themselves otherwise. In an elevated session, run:
+The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them. They never touch the lab folder.
+
+The mount tests mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. They need an elevated session and the ADK, and skip themselves otherwise.
+
+The Hyper-V test, `Tests\Live\VMReadAccess.Live.Tests.ps1`, checks that a Hyper-V virtual machine (VM) can still start from an ISO that the script rebuilt after it was attached, because of the permissions the script gives the ISO. It doesn't need elevation, only an account that can manage Hyper-V; membership of the Hyper-V Administrators group is enough. It creates a temporary Generation 2 VM named `OZO ISO ACL Test` followed by eight hexadecimal characters, with no disk and no network adapter, and a temporary folder named `OZO-ISO-ACL-Test-` followed by the same kind of suffix in your `%TEMP%` folder. When it finishes, it removes that VM and that folder, and nothing else. Where Hyper-V isn't available (the Hyper-V PowerShell module is missing, or the account can't reach the Hyper-V host), it skips itself and says why.
+
+To run all the live tests, in an elevated session, run the command below. This includes the Hyper-V test, so the temporary VM appears in Hyper-V Manager while it runs.
 
 ```powershell
 Invoke-Pester -Path .\Tests\Live -Output Detailed
+```
+
+To run only the Hyper-V test, in a session that doesn't need to be elevated, run:
+
+```powershell
+Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed
 ```
 
 In Windows PowerShell 5.1, run `Import-Module -Name Pester -MinimumVersion 5.5.0` first.

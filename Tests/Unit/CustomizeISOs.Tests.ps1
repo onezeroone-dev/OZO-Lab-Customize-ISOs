@@ -61,7 +61,7 @@ BeforeAll {
     }
     # Define stubs for commands that aren't installed, so they can be mocked
     $global:OZOTestStubNames = [System.Collections.Generic.List[String]]::new()
-    ForEach ($Name in @("New-OZOLogger", "Mount-DiskImage", "Get-DiskImage", "Get-Volume", "Dismount-DiskImage", "Export-WindowsImage")) {
+    ForEach ($Name in @("New-OZOLogger", "Mount-DiskImage", "Get-DiskImage", "Get-Volume", "Dismount-DiskImage", "Export-WindowsImage", "Get-VM", "Get-VMDvdDrive")) {
         # Determine if the command is unavailable
         If ($null -eq (Get-Command -Name $Name -ErrorAction SilentlyContinue)) {
             $null = New-Item -Path ("Function:\global:" + $Name) -Value ([ScriptBlock]::Create('[CmdletBinding()] Param ($ImagePath, $SourceImagePath, $SourceIndex, $DestinationImagePath, [Switch]$NoDriveLetter, [Parameter(ValueFromPipeline = $true)]$DiskImage) Process { throw "Stub" }')) -Force
@@ -118,6 +118,18 @@ BeforeAll {
     Function Get-LogText {
         ($global:OZOTestLog | ForEach-Object { $_.Message }) -join "`n"
     }
+    # Get-RuleText function; returns each access rule of a security object as "SID:type:mask:inheritance:propagation", sorted, so a test compares the exact entries
+    Function Get-RuleText {
+        Param ($Security)
+        return [String[]]@($Security.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value + ":" + $_.AccessControlType + ":0x" + ([Int32]$_.FileSystemRights).ToString("X8") + ":" + $_.InheritanceFlags + ":" + $_.PropagationFlags } | Sort-Object)
+    }
+    # Set the SIDs that SecureISO gives read only: Hyper-V's VMs and Hyper-V's capability SID (D26)
+    $script:VMReadSids = @("S-1-5-83-0", "S-1-15-3-1024-2268835264-3721307629-241982045-173645152-1490879176-104643441-2915960892-1612460704")
+    # Get-ExpectedRuleText function; returns the exact rules SecureISO gives an ISO for an operator, in Get-RuleText's form: full control (0x001F01FF) for the operator, Administrators and SYSTEM, and read only (0x00120089, FR) for VMReadSids, none inherited or inheritable
+    Function Get-ExpectedRuleText {
+        Param ([String]$OperatorSid)
+        return [String[]]@(@(@($OperatorSid, "S-1-5-32-544", "S-1-5-18") | ForEach-Object { $_ + ":Allow:0x001F01FF:None:None" }) + @($script:VMReadSids | ForEach-Object { $_ + ":Allow:0x00120089:None:None" }) | Sort-Object)
+    }
 }
 
 AfterAll {
@@ -141,8 +153,8 @@ Describe "Script file" {
         $Description.Trim().Length | Should -BeLessThan 4000
     }
 
-    It "has version 1.0.2, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
-        $script:Text | Should -Match '\.VERSION 1\.0\.2'
+    It "has version 1.1.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
+        $script:Text | Should -Match '\.VERSION 1\.1\.0'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
         $script:Text | Should -Match ([Regex]::Escape('.COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).'))
@@ -1092,7 +1104,7 @@ Describe "ozo-lab-customize-isos" {
                 Should -Invoke -CommandName Move-Item -Times 1 -Exactly -ParameterFilter { $Destination -eq $Expected }
                 # The ISO gets its final, protected permissions for the operator in the lab's ISO folder, and none after the move (PaulBlart F1)
                 $InLab = Join-Path -Path $Root -ChildPath ("ozo-lab\ISO\" + $Name)
-                Should -Invoke -CommandName Set-Acl -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $InLab -and $AclObject.AreAccessRulesProtected -eq $true -and ((@($AclObject.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value + ":" + $_.FileSystemRights }) | Sort-Object) -join ",") -eq ((@(($OperatorSid + ":FullControl"), "S-1-5-18:FullControl", "S-1-5-32-544:FullControl") | Sort-Object) -join ",") }
+                Should -Invoke -CommandName Set-Acl -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $InLab -and $AclObject.AreAccessRulesProtected -eq $true -and ((Get-RuleText -Security $AclObject) -join ",") -ceq ((Get-ExpectedRuleText -OperatorSid $OperatorSid) -join ",") }
                 Should -Invoke -CommandName Set-Acl -Times 0 -Exactly -ParameterFilter { $LiteralPath -eq $Expected }
             }
             Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ClassName -eq "Win32_UserProfile" -and $PesterBoundParameters.Filter -eq ("SID='" + $OperatorSid + "'") }
@@ -1144,6 +1156,12 @@ Describe "ozo-lab-customize-isos" {
                 $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList "S-1-5-11"), "Modify", "ContainerInherit,ObjectInherit", "None", "Allow"))
                 $Security
             }
+            # Log each entry to the order list as well, which the fake robocopy, the first step of every build, also writes to; so the test can tell where the warning falls among the builds (Contesta C9)
+            Mock -CommandName New-OZOLogger -MockWith {
+                $Logger = [PSCustomObject]@{}
+                $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ([String]$Message, [String]$Level) $global:OZOTestLog.Add([PSCustomObject]@{ Level = $Level; Message = $Message }); $global:OZOTestOrder.Add("log " + $Level + ": " + $Message) }
+                $Logger
+            }
             $global:LASTEXITCODE = -1
             & $script:ScriptUnderTest -AD
             $Warning = @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" })
@@ -1156,12 +1174,13 @@ Describe "ozo-lab-customize-isos" {
             $Warning[0].Message | Should -Match "run ozo-lab-implement-prerequisites -Customization, which creates C:\\ozo-lab with a Mount folder that only administrators can change"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
             Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
-            # The warning comes before any ISO is built, not after (Contesta C9)
-            $Entries = @($global:OZOTestLog)
-            $WarningIndex = [Array]::IndexOf($Entries, $Warning[0])
-            $FirstResult = @(0..($Entries.Count - 1) | Where-Object { $Entries[$_].Message -like "* results: *" })[0]
+            # The warning comes before any ISO is built, not only before the results, which are logged after every ISO is built (Contesta C9)
+            $Order = $global:OZOTestOrder.ToArray()
+            $WarningIndex = [Array]::IndexOf($Order, ("log Warning: " + $Warning[0].Message))
+            $FirstBuild = [Array]::IndexOf($Order, "robocopy")
             $WarningIndex | Should -BeGreaterOrEqual 0
-            $WarningIndex | Should -BeLessThan $FirstResult
+            $FirstBuild | Should -BeGreaterOrEqual 0
+            $WarningIndex | Should -BeLessThan $FirstBuild
             $global:LASTEXITCODE | Should -Be 0
         }
         It "doesn't warn about a lab folder that only administrators and the operator can change" {
@@ -1283,6 +1302,130 @@ Describe "ozo-lab-customize-isos" {
             Get-LogText | Should -Match "is a junction or symbolic link"
             [System.IO.Directory]::Delete($global:OZOTestDownloads)
             Remove-Variable -Name OZOTestDownloads, OZOTestElsewhere -Scope Global
+        }
+    }
+
+    Describe "VM read access (D26)" {
+        BeforeAll {
+            # Get-OZOTestVMFileAcl function; reads a file's real access list through .NET, so no mock is involved
+            $null = New-Item -Path "Function:\global:Get-OZOTestVMFileAcl" -Force -Value {
+                Param ([String]$Path)
+                $Info = New-Object -TypeName System.IO.FileInfo -ArgumentList $Path
+                If ($null -ne $Info.GetType().GetMethod("GetAccessControl", [Type[]]@())) { return $Info.GetAccessControl() }
+                return ("System.IO.FileSystemAclExtensions" -as [Type])::GetAccessControl($Info)
+            }
+            # Set-OZOTestVMFileAcl function; sets a file's real access list through .NET, as Set-Acl would
+            $null = New-Item -Path "Function:\global:Set-OZOTestVMFileAcl" -Force -Value {
+                Param ([String]$Path, $Security)
+                $Info = New-Object -TypeName System.IO.FileInfo -ArgumentList $Path
+                $FileSecurity = New-Object -TypeName System.Security.AccessControl.FileSecurity
+                $FileSecurity.SetSecurityDescriptorSddlForm($Security.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access), [System.Security.AccessControl.AccessControlSections]::Access)
+                If ($null -ne $Info.GetType().GetMethod("SetAccessControl", [Type[]]@([System.Security.AccessControl.FileSecurity]))) { $Info.SetAccessControl($FileSecurity) } Else { ("System.IO.FileSystemAclExtensions" -as [Type])::SetAccessControl($Info, $FileSecurity) }
+            }
+            # The operator is the running account, because no test here fakes File Explorer; so the test account keeps full control of every file it gives real permissions
+            $script:Operator = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        }
+        BeforeEach {
+            # The script never calls Hyper-V; these mocks count any call, and every test asserts there were none
+            Mock -CommandName Get-VM -MockWith { }
+            Mock -CommandName Get-VMDvdDrive -MockWith { }
+            # Record each Set-Acl call instead of only counting it, so a test can tell one run's calls from another's
+            $global:OZOTestAcls = [System.Collections.Generic.List[PSCustomObject]]::new()
+        }
+        AfterAll {
+            Remove-Item -Path "Function:\global:Get-OZOTestVMFileAcl", "Function:\global:Set-OZOTestVMFileAcl" -ErrorAction SilentlyContinue
+            Remove-Variable -Name OZOTestAcls -Scope Global -ErrorAction SilentlyContinue
+        }
+        It "regression: gives each new ISO read only for Hyper-V's VMs and Hyper-V's capability SID, no write right, and full control only for the operator, Administrators and SYSTEM, none inherited" {
+            $null = New-TestHost
+            Mock -CommandName Set-Acl -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Security = $AclObject }) }
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success"
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Server results: Success"
+            $global:OZOTestAcls.Count | Should -Be 2
+            ForEach ($Entry in $global:OZOTestAcls) {
+                $Entry.Path | Should -BeLike "*\ozo-lab\ISO\*.iso"
+                $Entry.Security.AreAccessRulesProtected | Should -BeTrue
+                Get-RuleText -Security $Entry.Security | Should -Be (Get-ExpectedRuleText -OperatorSid $script:Operator)
+                # The read entries carry none of the write bits that Get-OZOAclWriter counts (0x500D0156), so nobody new can change the ISO
+                $ReadRules = @($Entry.Security.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $script:VMReadSids -contains $_.IdentityReference.Value })
+                $ReadRules.Count | Should -Be 2
+                ForEach ($Rule in $ReadRules) { ([Int64][Int32]$Rule.FileSystemRights -band 0x500D0156) | Should -Be 0 }
+                @(Get-OZOAclWriter -AclObject $Entry.Security | ForEach-Object { [String]$_.Sid }) | Should -Be @($script:Operator)
+            }
+            Should -Invoke -CommandName Get-VM -Times 0 -Exactly
+            Should -Invoke -CommandName Get-VMDvdDrive -Times 0 -Exactly
+        }
+        It "writes the read entries as FR, the mask Hyper-V writes, on the real file, and the ISO keeps them when it moves to Downloads" {
+            $Root = New-TestHost
+            Mock -CommandName Set-Acl -MockWith { Set-OZOTestVMFileAcl -Path ([String]$LiteralPath) -Security $AclObject }
+            Mock -CommandName Move-Item -ParameterFilter { "$LiteralPath" -like "*.iso" } -MockWith { [System.IO.File]::Move([String]$LiteralPath, [String]$Destination) }
+            & $script:ScriptUnderTest -AD
+            $global:LASTEXITCODE | Should -Be 0
+            $Sddl = (Get-OZOTestVMFileAcl -Path (Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso")).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)
+            $Sddl | Should -BeLike "D:P*"
+            ForEach ($Sid in $script:VMReadSids) { $Sddl.Contains("(A;;FR;;;" + $Sid + ")") | Should -BeTrue }
+            ([Regex]::Matches($Sddl, '\(A;;FA;;;')).Count | Should -Be 3
+            ([Regex]::Matches($Sddl, '\(')).Count | Should -Be 5
+            Should -Invoke -CommandName Get-VM -Times 0 -Exactly
+            Should -Invoke -CommandName Get-VMDvdDrive -Times 0 -Exactly
+        }
+        It "regression: saves a kept ISO that has the new permissions without setting them again, because the operator can already change it (D15)" {
+            $Root = New-TestHost
+            $Lab = Join-Path -Path $Root -ChildPath "ozo-lab"
+            $ISODir = Join-Path -Path $Lab -ChildPath "ISO"
+            $Kept = Join-Path -Path $ISODir -ChildPath "OZO-AD-Lab-Windows-Client.iso"
+            $Saved = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso"
+            # First run: the ISOs get their real permissions in the lab's ISO folder, then the move to Downloads fails, so both are kept
+            Mock -CommandName Set-Acl -MockWith { Set-OZOTestVMFileAcl -Path ([String]$LiteralPath) -Security $AclObject }
+            Mock -CommandName Move-Item -ParameterFilter { "$LiteralPath" -like "*.partial.iso" } -MockWith { [System.IO.File]::Move([String]$LiteralPath, [String]$Destination) }
+            Mock -CommandName Move-Item -ParameterFilter { "$Destination" -like "*\Downloads\*" } -MockWith { throw "Injected failure" }
+            & $script:ScriptUnderTest -AD
+            $global:LASTEXITCODE | Should -Be 1
+            [System.IO.File]::Exists($Kept) | Should -BeTrue
+            $KeptAcl = Get-OZOTestVMFileAcl -Path $Kept
+            Get-RuleText -Security $KeptAcl | Should -Be (Get-ExpectedRuleText -OperatorSid $script:Operator)
+            @(Get-OZOAclWriter -AclObject $KeptAcl | ForEach-Object { [String]$_.Sid }) | Should -Be @($script:Operator)
+            # Second run: the lab and ISO folders read as admin-only, as in a real lab; Set-Acl and Unblock-File only record, and the move works
+            $global:OZOTestLog.Clear()
+            $global:OZOTestUnblocked = [System.Collections.Generic.List[String]]::new()
+            Mock -CommandName Set-Acl -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Security = $AclObject }) }
+            Mock -CommandName Unblock-File -MockWith { $global:OZOTestUnblocked.Add([String]$LiteralPath) }
+            Mock -CommandName Move-Item -ParameterFilter { "$Destination" -like "*\Downloads\*" } -MockWith { [System.IO.File]::Move([String]$LiteralPath, [String]$Destination) }
+            Mock -CommandName Get-Acl -ParameterFilter { "$LiteralPath" -eq $Lab -or "$LiteralPath" -eq $ISODir } -MockWith {
+                $Security = New-Object -TypeName System.Security.AccessControl.DirectorySecurity
+                $Security.SetAccessRuleProtection($true, $false)
+                ForEach ($Sid in @("S-1-5-32-544", "S-1-5-18")) { $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")) }
+                $Security
+            }
+            & $script:ScriptUnderTest -AD
+            Get-LogText | Should -Match "OZO-AD-Lab-Windows-Client results: Success; saved the ISO that an earlier run built"
+            $global:LASTEXITCODE | Should -Be 0
+            [System.IO.File]::Exists($Kept) | Should -BeFalse
+            [System.IO.File]::ReadAllText($Saved) | Should -Be "iso"
+            $global:OZOTestAcls.Count | Should -Be 0
+            $global:OZOTestUnblocked.Count | Should -Be 0
+            Get-RuleText -Security (Get-OZOTestVMFileAcl -Path $Saved) | Should -Be (Get-ExpectedRuleText -OperatorSid $script:Operator)
+            Should -Invoke -CommandName Get-VM -Times 0 -Exactly
+            Should -Invoke -CommandName Get-VMDvdDrive -Times 0 -Exactly
+            Remove-Variable -Name OZOTestUnblocked -Scope Global
+        }
+        It "regression: skips an ISO already in Downloads and sets no permissions on it (D6, D7)" {
+            $Root = New-TestHost
+            $Existing = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso"
+            Set-Content -LiteralPath $Existing -Value "earlier run"
+            $Before = (Get-OZOTestVMFileAcl -Path $Existing).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)
+            # Record each Set-Acl call; apply one on the existing ISO to the real file, so the unchanged-SDDL check below would see it, not only the count
+            Mock -CommandName Set-Acl -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Security = $AclObject }) }
+            Mock -CommandName Set-Acl -ParameterFilter { "$LiteralPath" -eq $Existing } -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Security = $AclObject }); Set-OZOTestVMFileAcl -Path ([String]$LiteralPath) -Security $AclObject }
+            & $script:ScriptUnderTest -AD
+            $global:LASTEXITCODE | Should -Be 0
+            Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Skipped, because " + $Existing + " already exists"))
+            @($global:OZOTestAcls | Where-Object { $_.Path -like "*OZO-AD-Lab-Windows-Client*" }).Count | Should -Be 0
+            Get-Content -LiteralPath $Existing | Should -Be "earlier run"
+            (Get-OZOTestVMFileAcl -Path $Existing).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access) | Should -Be $Before
+            Should -Invoke -CommandName Get-VM -Times 0 -Exactly
+            Should -Invoke -CommandName Get-VMDvdDrive -Times 0 -Exactly
         }
     }
 

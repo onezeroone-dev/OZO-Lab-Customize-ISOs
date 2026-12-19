@@ -1,25 +1,28 @@
 # Status: resume here
 
-Last handoff: 2026-12-13
+Last handoff: 2026-12-19
 
-`ozo-lab-customize-isos.ps1` **1.0.1** (1.0.0 released 2026-12-13 but refused by the Gallery: description over 4000 characters; D23) builds the two
-Windows ISOs and the AlmaLinux and Debian ones, with an optional SSH public
-key for root. Part of the OZO Lab rework:
-`~/Git/Orchestrator/claude/global-projects/ozo-lab/`. History of the 1.0.0
-work (D15-D20, reviews, Commela's pass) is in [LOG.md](LOG.md).
+`ozo-lab-customize-isos.ps1` builds the two Windows ISOs and the AlmaLinux and
+Debian ones for OZO Lab (global project:
+`~/Git/Orchestrator/claude/global-projects/ozo-lab/`). **Released: v1.0.2**
+(2026-12-18, PR #3, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.0.2),
+on the PowerShell Gallery, signed and verified. History: [LOG.md](LOG.md).
 
-On 2026-12-12 the AlmaLinux boot line gained `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none
-nameserver=1.1.1.1`, so its installer reaches the repo without DHCP (Linny;
-Pshelly reviewed; a test also checks it against OZO-Lab's kickstart). **Both
-Linux ISOs now pass on Hyper-V:** test VMs in rounds 2 and 3, and the human
-reinstalled both real lab VMs from them the same day (round 4), every check
-passed, both ISOs ejected (the global `FIRST-INSTALL.md`).
+**In progress: 1.1.0, VMs can read a rebuilt ISO**
+([plan](plans/ozo-lab-customize-isos-vm-read-access-plan-1.md), approved by
+the human 2026-12-19). A Hyper-V VM couldn't start from an ISO rebuilt after
+the VM existed ("Access is denied", 0x80070005), because `SecureISO` gives
+each ISO a protected list (D11) and Hyper-V adds a VM's read entry only on
+attach. The fix (D26): `SecureISO` also grants Read to `S-1-5-83-0` and the
+Hyper-V capability SID. Plan steps 1-6 done 2026-12-19 (Pshelly code, tests
+and Live test; Commela docs; Pshelly also fixed the MountFolder Live test's
+constructor call and path order). Contesta's official audit: green and sound
+(LOG.md). Next: merge-release v1.1.0 (plan step 7).
 
-**1.0.2 on `development` (2026-12-16, Pshelly, not released):** consolidation Phase 2. The script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions and requires both; a linked *Downloads* folder of another desktop account is refused up front; the staging folder is made with `New-OZODirectoryWithSecurity` and its owner checked (D24). 402/402 on 7 and 5.1, PSSA 0 (Pshelly; not yet audited by Contesta). Release only after OZO 1.10.0 and OZOFiles 1.3.0 are on the Gallery. PaulBlart reviewed (LOG.md); his Low is fixed and the human accepted his Medium with a warning (D25): 403/403 on 7 and 5.1, PSSA 0 (Pshelly, 2026-12-16). **Contesta's official audit of 1.0.2 (HEAD 3541647): 403/403 on 7.6.11 and 5.1.26100, exit 0, PSSA 0 on both, green and sound**; 13 of 16 mutants killed, one equivalent, two survivors that show missing tests for the D25 Mount warning (LOG.md, for Pshelly). The RQ3 module probe in `Requires.Tests.ps1` now counts only marked lines and fails, not skips, when the probe itself fails (Pshelly, 2026-12-16, from Contesta's Prerequisites audit; LOG.md).
-
-**Tests:** 382/382 on 7 and 5.1, exit 0 (consultant, 2026-12-13, after the 1.0.1 fix); Contesta's official
-run for 1.0.1: 382/382 on 7 and 5.1, PSSA 0, **green and sound** (2026-12-13). Before that: 381/381, PSSA 0, **green and sound** (Contesta, 2026-12-12). Commands in [KNOWLEDGE.md](KNOWLEDGE.md), mutants in
-[LOG.md](LOG.md).
+**Tests:** `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
+equivalent (commands in [KNOWLEDGE.md](KNOWLEDGE.md)). Last official run:
+Contesta, 2026-12-19, 405 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and
+5.1; PSSA 0; HyperV Live 2/2 on both. C8, C9 and D26 tests audited.
 
 ## Blocker
 
@@ -27,35 +30,34 @@ None.
 
 ## Next steps
 
-Short jobs, each to a fresh copy (the global `CLAUDE.md`).
-
-1. **Done 2026-12-16 (Pshelly):** the C8 and C9 tests for the D25 Mount
-   warning; each kills its mutant. 403/403 on 7 and 5.1. Tests changed
-   after Contesta's audit, so her next run re-covers them.
-2. When the pinned ISOs next change, add tests for mutants P11 and P12
+1. **Plan step 7:** `merge-release` v1.1.0 (the human approves the drafts),
+   the human publishes, the consultant verifies (`-VerifyOnly` and the nupkg
+   check).
+2. **Plan step 8, the human:** with a Linux lab VM existing, rebuild its ISO
+   with 1.1.0; the VM must start and install with no extra step. Then
+   re-verify `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md` (the twins
+   were re-verified 2026-12-19 before this rebuild).
+3. When the pinned ISOs next change, add tests for mutants P11 and P12
    ([LOG.md](LOG.md)).
-3. **Linny** builds both hands-off plans (`plans/`).
-4. **Done 2026-12-13, Lawra's pre-release pass:** Linux trademark lines and
-   the Linux ISO hand-over paragraph (D22), house style by Commela.
-5. **Publish 1.0.1** (released 2026-12-13, PR #2; `-WhatIf` passed). The
-   human publishes:
-   `powershell.exe -NoProfile -File .\ozo-publish-powershell.ps1 -Name OZO-Lab-Customize-ISOs -NugetKeySecretName PSGalleryApiKey`
-   from OZO-Publish-PowerShell (its JSON already says 1.0.1), then
-   `-VerifyOnly`. The old name `ozo-ad-lab-customize-isos` gets a "moved"
-   version from its archived repo (global OVERVIEW.md, release step 3b).
+4. **Linny** builds both hands-off plans (`plans/`).
+5. **Optional, minor, Pshelly:** Contesta's surviving mutant D6p (the D6/D7
+   test's `Set-Acl` mocks key on `-LiteralPath`, so a `-Path` call is
+   missed; the script uses `-LiteralPath` throughout). Fix in LOG.md.
 
 Smaller, older:
 
-- **The human:** `icacls "$HOME\Downloads\OZO-AD-Lab-Windows-Server.iso"`
-  shows the operator, Administrators and SYSTEM, none `(I)`.
-- **Elevated Live set** (`Invoke-Pester -Path .\Tests\Live -Output Detailed`).
+- **Elevated Live set** (`Invoke-Pester -Path .\Tests\Live -Output Detailed`;
+  it also creates the HyperV test's throwaway VM). MountFolder's fixed
+  constructor call is verified only unelevated.
 - **`TestEntry`'s comment** (in `OzoISOBase`): left as it is until an elevated
   check of what `Test-Path` does with a mount point whose image is gone.
 
 ## Done but unverified
 
 - A real elevated run that builds the Windows ISOs, or keeps an ISO and saves
-  it later; the Live set.
+  it later; the elevated Live set.
+- The D26 entries on Generation 1 VMs (IDE DVD), on ISOs on another volume
+  and on Windows Server hosts (tested only on Windows 11, Generation 2, SCSI).
 - A key of the right shape with wrong bytes passes the customizer; the
   installers' `ssh-keygen` may refuse it.
 - The README's "about 30 GB of free space": worked out, not measured.
