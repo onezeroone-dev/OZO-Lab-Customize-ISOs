@@ -4,9 +4,9 @@ Last handoff: 2026-12-19
 
 `ozo-lab-customize-isos.ps1` builds the two Windows ISOs and the AlmaLinux and
 Debian ones for OZO Lab (global project:
-`~/Git/Orchestrator/claude/global-projects/ozo-lab/`). **Released: v1.0.2**
-(2026-12-18, PR #3, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.0.2),
-on the PowerShell Gallery, signed and verified. History: [LOG.md](LOG.md).
+`~/Git/Orchestrator/claude/global-projects/ozo-lab/`). **Released: v1.1.0**
+(2026-12-19, PR #4, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.1.0),
+not yet on the PowerShell Gallery (v1.0.2 is, signed and verified). History: [LOG.md](LOG.md).
 
 **In progress: 1.1.0, VMs can read a rebuilt ISO**
 ([plan](plans/ozo-lab-customize-isos-vm-read-access-plan-1.md), approved by
@@ -17,7 +17,7 @@ attach. The fix (D26): `SecureISO` also grants Read to `S-1-5-83-0` and the
 Hyper-V capability SID. Plan steps 1-6 done 2026-12-19 (Pshelly code, tests
 and Live test; Commela docs; Pshelly also fixed the MountFolder Live test's
 constructor call and path order). Contesta's official audit: green and sound
-(LOG.md). Next: merge-release v1.1.0 (plan step 7).
+(LOG.md). Released as v1.1.0 (plan step 7); Gallery publish next.
 
 **Tests:** `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
 equivalent (commands in [KNOWLEDGE.md](KNOWLEDGE.md)). Last official run:
@@ -30,8 +30,7 @@ None.
 
 ## Next steps
 
-1. **Plan step 7:** `merge-release` v1.1.0 (the human approves the drafts),
-   the human publishes, the consultant verifies (`-VerifyOnly` and the nupkg
+1. **Plan step 7, rest:** the human publishes v1.1.0 to the Gallery, the consultant verifies (`-VerifyOnly` and the nupkg
    check).
 2. **Plan step 8, the human:** with a Linux lab VM existing, rebuild its ISO
    with 1.1.0; the VM must start and install with no extra step. Then

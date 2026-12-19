@@ -1,5 +1,9 @@
 # Session log
 
+## 2026-12-19 (consultant: released v1.1.0)
+
+- Merged PR #4 (squash 259bbfd), release https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.1.0; tag checked against the merge commit; development rebuilt. Next: the human publishes to the Gallery, the consultant verifies.
+
 ## 2026-12-19 (Contesta: official audit of 1.1.0, uncommitted working tree; green and sound)
 
 - Agents: Contesta. Code and tests not edited.
