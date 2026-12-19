@@ -3,7 +3,7 @@
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
-    .VERSION 1.0.2
+    .VERSION 1.1.0
     .GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
@@ -69,7 +69,7 @@
 
     For each Linux ISO, the script copies the build folder (Builds\AlmaLinux or Builds\Debian, where the operator edits the kickstart or preseed file) into a staging folder in the same way, then copies the installer ISO there and checks that it is exactly the version this script was written for (AlmaLinux 10.3 or Debian 13.8.0); it can't customize any other. It adds the kickstart or preseed file to the copy, replaces the boot menu with one that starts installing after 60 seconds, and checks that nothing else changed. It needs neither the ADK nor any other tool. Files in the build folder that the ISO doesn't use are ignored, with a warning. The ISOs are for UEFI VMs, such as Hyper-V's Generation 2 VMs.
 
-    The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If the desktop account isn't the one running the script and its Downloads folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with 1. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds. It also warns, and still builds, if they can change the Mount folder, because one of them could replace it with a link during a build and redirect the script's elevated writes; ozo-lab-implement-prerequisites -Customization creates a lab folder without this risk.
+    The ISOs are saved in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script. Each ISO is given its own permissions (full control for that account, Administrators and SYSTEM, and read only for Hyper-V's virtual machines, so a VM can start from an ISO rebuilt after it was attached) while it is still in the lab's ISO folder, and only then moved; the script refuses to save an ISO in a Downloads folder that is, or sits below, a junction or symbolic link. If the desktop account isn't the one running the script and its Downloads folder is itself a junction or symbolic link, or can't be checked for one, the script builds nothing, names the folder and exits with 1. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so it builds nothing, names the accounts and exits with 1. If accounts other than administrators and the operator can change the lab folder, as they can a C:\ozo-ad-lab from earlier versions, the script warns, but still builds. It also warns, and still builds, if they can change the Mount folder, because one of them could replace it with a link during a build and redirect the script's elevated writes; ozo-lab-implement-prerequisites -Customization creates a lab folder without this risk.
 
     The mount point is always removed and the evaluation ISO always dismounted, even after a failure. A mount point or mounted evaluation ISO left by an interrupted earlier run is removed or dismounted first. The Mount folder must exist; ozo-lab-implement-prerequisites -Customization creates it. An ISO that already exists in your Downloads folder is unblocked, reported as skipped and not built again; if it can't be unblocked, the failure is reported instead. If Windows has marked it as downloaded from the internet or another computer, the script warns that this run didn't build or check it. It is skipped by its name alone; the script doesn't check what is in it. If a folder there, or a link to one, has the ISO's name, the ISO is not built or saved. An ISO is not built if its installer ISO, build folder or the Mount folder is missing, and a Windows ISO is not built if oscdimg.exe isn't installed. When an ISO can't be built, the script goes on to the next one, and an unfinished ISO is removed.
 
@@ -770,13 +770,18 @@ Class OzoISOBase {
     }
     # METHODS: SecureISO method
     Hidden [Boolean] SecureISO($Path,$OperatorSid) {
-        # Try to give the ISO its own protected permissions: full control for the operator, Administrators and SYSTEM, and nothing inherited
+        # Try to give the ISO its own protected permissions: full control for the operator, Administrators and SYSTEM, read only for Hyper-V's VMs, and nothing inherited
         Try {
+            # Create an empty permission list; protect it, so it inherits nothing
             $Security = New-Object -TypeName System.Security.AccessControl.FileSecurity
             $Security.SetAccessRuleProtection($true,$false)
             # Iterate over the operator, Administrators and SYSTEM; give each full control
             ForEach ($Sid in @(@($OperatorSid,"S-1-5-32-544","S-1-5-18") | Where-Object { [String]::IsNullOrEmpty($_) -eq $false } | Select-Object -Unique)) {
                 $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid),"FullControl","Allow"))
+            }
+            # Iterate over Hyper-V's VMs (NT VIRTUAL MACHINE\Virtual Machines) and Hyper-V's capability SID; give each read only (FR, as Hyper-V writes when an ISO is attached), so a VM can start from an ISO rebuilt after it was attached (D26)
+            ForEach ($Sid in @("S-1-5-83-0","S-1-15-3-1024-2268835264-3721307629-241982045-173645152-1490879176-104643441-2915960892-1612460704")) {
+                $Security.AddAccessRule((New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList (New-Object -TypeName System.Security.Principal.SecurityIdentifier -ArgumentList $Sid),"Read","Allow"))
             }
             # Set the permissions
             Set-Acl -LiteralPath $Path -AclObject $Security -ErrorAction Stop

@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-19 (Contesta: official audit of 1.1.0, uncommitted working tree; green and sound)
+
+- Agents: Contesta. Code and tests not edited.
+- Unit, unelevated, documented commands: **405 passed, 2 skipped (RQ3, qualifying OZO/OZOFiles in Program Files), exit 0, on 7.6.11 and 5.1.26100.10248** (Pester 6.2.0, Windows 11 10.0.26300). PSSA 1.25.0: 0 on both. HyperV Live (unelevated): 2/2 on 7 and 5.1; no VM or folder left. Elevated Live set not run. Changed files CRLF, no control characters.
+- Mutants (scratch copy in %TEMP%, removed; script hash unchanged), **15 of 16 killed**: D1 ReadAndExecute, D2 Read+WriteAttributes, D3 inheritance flags (throws), D4 no S-1-5-83-0, D5 no capability SID, D6 protection off, D7 Deny, D8 SecureISO on the Downloads path after the move, D9 SecureISO on the lab path after the move, D10 capability SID typo, D11 ReadData, D12 extra S-1-5-11 read, D13 no read entries; C8a warning only with -AD; C9a warning after the results. **Survived: C9b** (Mount warning moved after the builds, before the results loop): the C9 test checks order against the first `results:` entry, which the script writes only after every ISO is built.
+- Missing (minor, Pshelly): order check for C9b. Note: the D6/D7 test's SDDL-unchanged check can't fail (Set-Acl only records there); `Tests/Live` README section doesn't mention the HyperV test (Commela).
+- **Follow-up, after Pshelly's C9 and D6/D7 fixes and Commela's README: final verdict green and sound.** Mutants (scratch copy, removed): **C9b now killed** (warning index 5, first robocopy 1); **D6m** (`SecureISO` on the existing Downloads ISO after the skip) killed by both the count and SDDL checks (`Should.ErrorAction Continue`); **D6n** (same via .NET, no mock sees it) killed by the SDDL check alone, so that check is now real. **D6p survived** (`Set-Acl -Path` instead of `-LiteralPath`: the mocks key on `$LiteralPath`); minor, the script uses `-LiteralPath` throughout. Re-run: 405 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and 5.1.26100.10248; PSSA 0 on both; README's short HyperV command 2/2 on both, nothing left. Repo files byte-identical before the LOG edit.
+
 ## 2026-12-19 (consultant: 1.1.0 design, VM read access)
 
 - Agents: the consultant, Pshelly (investigation; Live experiment), PaulBlart (scope look).

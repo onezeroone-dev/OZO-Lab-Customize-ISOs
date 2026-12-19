@@ -20,9 +20,11 @@ BeforeAll {
     $script:MountPoint = Join-Path -Path $script:Mount -ChildPath "live-test"
     ForEach ($Folder in @("Mount", "ISO", "Source", "Builds")) { $null = New-Item -ItemType Directory -Path (Join-Path -Path $script:Lab -ChildPath $Folder) -Force }
     Set-Content -LiteralPath (Join-Path -Path $script:Lab -ChildPath "Source\hello.txt") -Value "hello"
-    # An existing custom ISO makes the constructor skip the build, so the test can call the mount methods on their own
+    # An existing custom ISO where the Downloads copy goes makes the constructor skip the build, so the test can call the mount methods on their own; one only in the lab's ISO folder would be a kept ISO, which the constructor tries to save instead
     $script:Existing = Join-Path -Path $script:Lab -ChildPath "ISO\existing.iso"
     Set-Content -LiteralPath $script:Existing -Value "existing"
+    # The operator is the running account, as in VMReadAccess.Live.Tests.ps1
+    $script:Operator = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     If ($null -eq $script:SkipReason) {
         $Process = Start-Process -Wait -NoNewWindow -PassThru -FilePath $script:Oscdimg -ArgumentList ("-u2 -udfver102 -lLIVETEST """ + (Join-Path -Path $script:Lab -ChildPath "Source") + """ """ + $script:ISO + """")
         If ($Process.ExitCode -ne 0) { throw ("oscdimg failed with exit code " + $Process.ExitCode) }
@@ -32,7 +34,7 @@ BeforeAll {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it only creates an object in memory, because the constructor skips the build.')]
         [CmdletBinding()]
         Param ()
-        [OzoISO]::new("Live", (Join-Path -Path $script:Lab -ChildPath "Builds"), (Join-Path -Path $script:Lab -ChildPath "absent.iso"), $script:Mount, $script:Existing, $script:Lab, 1, $script:ISO)
+        [OzoISO]::new("Live", (Join-Path -Path $script:Lab -ChildPath "Builds"), $script:Existing, $script:Mount, (Join-Path -Path $script:Lab -ChildPath "absent.iso"), $script:Lab, 1, $script:ISO, $script:Operator)
     }
 }
 

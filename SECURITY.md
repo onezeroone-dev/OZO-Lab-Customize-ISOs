@@ -19,5 +19,6 @@ The ISOs this script builds are for a disposable test lab. Some of what they do 
 - **The lab network isn't fully isolated: lab VMs can reach your LAN** through network address translation (NAT), with the host's IP address. So treat them as untrusted, and don't rely on the host's address to protect anything on your LAN.
 - **Windows Firewall is off and Remote Desktop is on** in both Active Directory lab VMs.
 - **A `Mount` folder that other accounts can change is used, with a warning.** In a `C:\ozo-ad-lab` folder from earlier versions, any account that can sign in to the computer can change `Mount`, so it could replace `Mount` with a link during a build and redirect the script's elevated writes. The script warns and keeps building. To remove the risk, run `ozo-lab-implement-prerequisites -Customization` and build from the new `C:\ozo-lab`.
+- **Any Hyper-V VM on the computer can read the custom ISOs.** Each ISO gives read access to Hyper-V's virtual machines, so a VM can start from an ISO rebuilt after it was attached. The ISOs hold only the lab's published passwords and, at most, the SSH public key you chose to add, never a private key; no VM can change them.
 
 A way around one of these safeguards is still worth reporting: for example, a script run that changes or deletes a file it didn't create.
