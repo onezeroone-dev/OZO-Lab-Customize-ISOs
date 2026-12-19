@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-12-19 (consultant: 1.1.0 published, verified and proven)
+
+- Agents: the consultant, Pshelly, Commela, Contesta, Linny (PaulBlart's scope look was earlier the same day).
+- Gallery: `ozo-publish-powershell.ps1 -Name ozo-lab-customize-isos.ps1 -VerifyOnly` (5.1) exit 0, Verified. nupkg: id and version right, deps OZO 1.10.0, OZOFiles 1.3.0, OZOLogger 1.2.1; signature Valid, timestamped; script bytes equal `git -c core.autocrlf=false archive v1.1.0` up to the signature block.
+- Plan step 8: the human reinstalled both twins from 1.1.0 ISOs built after the VMs existed; no extra step. Linny: both ISOs carry `(A;;FR;;;S-1-5-83-0)`, all lab checks pass (`claude/labs/ozo-linux-lab.md`).
+- Mutants this session: Contesta's D1-D13, C8a, C9a killed; C9b survived then killed after Pshelly's fix; D6m, D6n killed; D6p survived (open, minor).
+
 ## 2026-12-19 (consultant: released v1.1.0)
 
 - Merged PR #4 (squash 259bbfd), release https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.1.0; tag checked against the merge commit; development rebuilt. Next: the human publishes to the Gallery, the consultant verifies.
