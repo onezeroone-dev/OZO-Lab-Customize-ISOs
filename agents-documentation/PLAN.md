@@ -17,6 +17,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
 | Plan file | Status | Notes |
 |---|---|---|
+| `plans/ozo-lab-customize-isos-vm-read-access-plan-1.md` | Approved 2026-12-19 | 1.1.0, VMs can read a rebuilt ISO (D26); option (d) chosen, (a), (b) and (c) rejected (D26) |
 | `plans/ozo-ad-lab-customize-isos-onboarding-plan-1.md` | Superseded | Onboarding plan written by Pshelly 2026-12-04; never approved, superseded by the OZO Lab rework on 2026-12-05 |
 
 ## OZO Lab rework (from 2026-12-05)
@@ -28,3 +29,4 @@ Cross-repo plan and release order: `~/Git/Orchestrator/claude/global-projects/oz
 - [x] **M7: Docs and licensing** (Commela, Lawra), then Contesta's audit. Docs and licensing done 2026-12-05 (README, CHANGELOG 1.1.0, help, comments, SECURITY.md, `.NOTES` licence paragraph; D6 rerun fix by Pshelly). Contesta audited the suite; after the fixes from her audit, her final official run was green and sound, 39/39 on both editions (2026-12-05).
 - [-] **M8: Release 1.1.0** (D5). Superseded by M9 on 2026-12-09 (D12).
 - [ ] **M9: Release `ozo-lab-customize-isos` 1.0.0** (D12), per the OZO Lab release order, after a first install from the Linux ISOs. Built, reviewed and documented by 2026-12-10; what's left is in [STATUS.md](STATUS.md).
+- [~] **M10: Release 1.1.0, VMs can read a rebuilt ISO** (D26). Plan: [plans/ozo-lab-customize-isos-vm-read-access-plan-1.md](plans/ozo-lab-customize-isos-vm-read-access-plan-1.md). Steps 1 (PaulBlart) and 2 (Live experiment) done 2026-12-19; code next.

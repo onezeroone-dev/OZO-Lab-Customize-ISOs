@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-12-19 (consultant: 1.1.0 design, VM read access)
+
+- Agents: the consultant, Pshelly (investigation; Live experiment), PaulBlart (scope look).
+- Cause of "Access is denied" on a rebuilt ISO: `SecureISO`'s protected list (D11); Hyper-V adds a VM's entry only on attach. The Linux lab worked on 2026-12-19 only because both VMs were re-created after the ISOs were built.
+- The human chose (d), D26: read for `S-1-5-83-0` and the capability SID, release 1.1.0, experiment first, PaulBlart first. Plan approved: `plans/ozo-lab-customize-isos-vm-read-access-plan-1.md`.
+- PaulBlart: Informational. Experiment (unelevated, throwaway VM, cleaned up): `S-1-5-83-0` alone is enough (KNOWLEDGE.md). No code changed yet.
+
 ## 2026-12-18 (release v1.0.2, consolidation Phase 4)
 
 - Agents: consultant (merge-release; the human approved the draft).

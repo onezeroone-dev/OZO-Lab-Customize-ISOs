@@ -167,3 +167,11 @@ supersedes the old one, and note that in the old entry.
 - **Why:** backwards compatibility (the global `CLAUDE.md`); the older layout is supported, and refusing it would stop existing operators. The staging folder itself is safe either way (D24).
 - **Alternative rejected:** (a) refuse a `Mount` that isn't admin-only and admin-owned.
 - **Revisit if:** the earlier `C:\ozo-ad-lab` layout stops being supported.
+
+## D26: Hyper-V VMs may read the ISOs (2026-12-19, the human)
+
+- **Problem:** a VM can't start from an ISO rebuilt after the VM exists (0x80070005): `SecureISO` gives each ISO a protected list (D11), and Hyper-V adds a VM's read entry only when the ISO is attached. The human's requirement: the lab must tolerate a rebuilt ISO with no warning, prompt or extra step, and never replace an existing ISO.
+- **Decision:** (d) `SecureISO` also grants Allow, Read only, no inheritance to `S-1-5-83-0` (`NT VIRTUAL MACHINE\Virtual Machines`) and the Hyper-V capability SID, in the same single `Set-Acl` before the move. D11 still holds (nothing set by path after the move; no new writer), and D6, D7 and D15 are unchanged. Release as **1.1.0** (documented default permissions change). Plan: `plans/ozo-lab-customize-isos-vm-read-access-plan-1.md`.
+- **Why:** a lab run by systems engineers on their own machines, where friction loses to "possible but unlikely" risk (the human). PaulBlart rated the scope Informational: read access to lab ISOs that hold only published passwords and at most an SSH public key, gained only after a VM escape. The Live experiment proved `S-1-5-83-0` is enough (KNOWLEDGE.md, "VM read access").
+- **Alternatives rejected:** (a) an inheritable grant on Downloads from Create-VMs: the human accepted its scope, but it needs D11 reversed (reset to inherit by path after the move), changes a personal folder for good and touches two repos. (b) per-VM grants for VMs whose DVD points at the ISO: no safer in practice (PaulBlart), more code, and misses VMs created later; kept as the fallback. (c) detach and re-attach: an extra step.
+- **Revisit if:** an ISO ever carries a real secret (a private key or a real password), or `S-1-5-83-0` stops being honoured on a new Windows or Hyper-V version.
