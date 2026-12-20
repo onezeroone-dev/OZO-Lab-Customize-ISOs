@@ -269,4 +269,4 @@ AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered 
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.
 
-This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code and tests), PaulBlart (security review), Linny (Linux installer research and planning), Dinny (operator-experience review), Commela (comments and documentation), Lawra (licensing review) and Contesta (test audit). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
+The maintainer wrote the earlier `ozo-ad-lab-customize-isos` script, which this script replaces. Version 1.0.0 of `ozo-lab-customize-isos` and later were developed with Claude (Anthropic) through Claude Code. The maintainer directed and reviewed that work and remains responsible for the whole script.
