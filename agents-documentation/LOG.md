@@ -1,5 +1,14 @@
 # Session log
 
+## 2026-12-19 (README credit: Claude only)
+
+Agents: the consultant, Commela (README edit), Lawra (wording review).
+- Acknowledgements in the root README now credits Claude (Anthropic) and Claude Code only,
+  not individual agents (the human's decision; wording rules in Orchestrator
+  `claude/agents/commela.md`). Contributors below stays the internal record.
+- Documentation only; no tests run. Before a release, check the credit's versions
+  ("Version N was" versus "and later") still match.
+
 ## 2026-12-19 (consultant: 1.1.0 published, verified and proven)
 
 - Agents: the consultant, Pshelly, Commela, Contesta, Linny (PaulBlart's scope look was earlier the same day).
