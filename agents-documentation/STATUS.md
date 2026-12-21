@@ -45,6 +45,12 @@ Nothing is urgent; all optional. Ask the human which, if any.
 6. **`TestEntry`'s comment** (in `OzoISOBase`): left as it is until an
    elevated check of what `Test-Path` does with a mount point whose image is
    gone.
+7. **Live tests skip when a requirement is missing** (no elevation, no
+   `oscdimg.exe`, no Hyper-V access), so a live run can look fine having
+   tested nothing. Make them fail and name the requirement instead: rule 3
+   in `~/Git/Orchestrator/claude/knowledge/automated-testing.md` (the human,
+   2026-12-20). Pshelly; then update the comment at the top of
+   `MountFolder.Live.Tests.ps1`.
 
 ## Done but unverified
 
