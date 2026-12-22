@@ -176,3 +176,11 @@ supersedes the old one, and note that in the old entry.
 - **Why (the human):** the lab is run by engineers on their own machines, so friction loses here to a "possible but unlikely" risk. PaulBlart rated the scope Informational: read access to lab ISOs that hold only published passwords and at most an SSH public key, gained only after a VM escape. The Live experiment proved `S-1-5-83-0` is enough (KNOWLEDGE.md, "VM read access").
 - **Alternatives rejected:** (a) an inheritable grant on Downloads from Create-VMs: the human accepted its scope, but it needs D11 reversed (reset to inherit by path after the move), changes a personal folder for good and touches two repos. (b) per-VM grants for VMs whose DVD points at the ISO: no safer in practice (PaulBlart), more code, and misses VMs created later; kept as the fallback. (c) detach and re-attach: an extra step.
 - **Revisit if:** an ISO ever carries a real secret (a private key or a real password), or `S-1-5-83-0` stops being honoured on a new Windows or Hyper-V version.
+
+## D27: Slimmed to call the two ISO tools (2026-12-22, the human)
+
+- **Decision:** as above (plan D8, H1, H3, H10).
+- **Alternatives:** keep the lab's own Windows and Linux code; port the patcher to the new engine (rejected: xorriso rebuild proven in the spike).
+- **Why:** no duplicated ISO code; the general tools serve beyond the lab.
+- **Revisit if:** rebuilt ISOs fail the live Hyper-V Gen2 installs.
+- **Source:** `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md`.

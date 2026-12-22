@@ -1,5 +1,10 @@
 # Session log
 
+## 2026-12-22 (ISO customizers plan approved)
+
+Agents: the consultant, Linny (spike), with Pshelly, Snakey and PaulBlart's reviews.
+- The human approved the ISO customizers plan; this repo's consequence is D27. No code changed here.
+
 ## 2026-12-19 (README credit: Claude only)
 
 Agents: the consultant, Commela (README edit), Lawra (wording review).
