@@ -1,8 +1,10 @@
 # OZO AD Lab Customize ISOs: onboarding plan (variant 1)
 
+Status: **Superseded** 2026-12-05. Never approved; the OZO Lab rework took over its work (PLAN.md M5 to M7).
+
 > **Superseded (2026-12-05).** This draft was never approved. The OZO Lab rework took over its work: sections (a) and (b) through the phase 1 reviews (PLAN.md M5), the fixes and (d)'s unit suite through M6 (1.1.0), and (c) through M7. The opt-in `Tests/Live` set in (d) wasn't built; the real run on rebuild day covers it. The text below is kept as written, for history: it describes 1.0.1 and the old repo names and is out of date.
 
-Author: Pshelly, 2026-12-04. Status: draft, awaiting the human's review.
+Author: Pshelly, 2026-12-04.
 
 ## Context
 

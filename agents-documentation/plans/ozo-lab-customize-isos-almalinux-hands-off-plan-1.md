@@ -1,6 +1,8 @@
 # ozo-lab-customize-isos: AlmaLinux hands-off, plan 1
 
-**Status: Draft, not approved, except item 6 (the guard), which is built**
+Status: **Draft** 2026-12-09. Not approved, except item 6 (the guard), which is built; STATUS.md step 5.
+
+**Earlier status: Draft, not approved, except item 6 (the guard), which is built**
 (Linny, 2026-12-09; revised the same day, when the lab files moved to OZO-Lab,
 after PaulBlart's review (P1, P2 and P7 here, P3 and P6 in the Debian plan),
 and after the human's answers in the linux-isos plan). It changes

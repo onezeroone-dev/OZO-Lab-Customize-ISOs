@@ -1,5 +1,7 @@
 # OZO-Lab-Customize-ISOs 1.1.0: VMs can read a rebuilt ISO
 
+Status: **Done** 2026-12-19. Released in v1.1.0 and proven by the Linux twins' reinstall; leftovers in STATUS.md.
+
 Final name: `ozo-lab-customize-isos-vm-read-access-plan-1.md`, in `OZO-Lab-Customize-ISOs/agents-documentation/plans/` after approval.
 
 ## Context

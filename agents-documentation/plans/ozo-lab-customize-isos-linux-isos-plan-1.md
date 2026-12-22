@@ -1,6 +1,8 @@
 # ozo-lab-customize-isos: Linux ISOs, plan 1
 
-**Status: reviewed; being built.** The human's decisions are all made,
+Status: **Done** 2026-12-13. Built and released in v1.0.0; the hands-off plans are separate (STATUS.md step 5).
+
+**Earlier status: reviewed; being built.** The human's decisions are all made,
 including the six answers after step 3b (2026-12-09). Where the text below still says
 one Enter, "Decisions" wins: **a 60-second countdown**. Written as a draft (Linny, 2026-12-09; PowerShell side by Pshelly
 and security review by PaulBlart the same day). The PowerShell isn't written.
