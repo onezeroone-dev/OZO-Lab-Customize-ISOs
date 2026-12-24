@@ -56,7 +56,7 @@ ozo-lab-customize-isos
     [-LabPath <String>]
     [-AD]
     [-Linux]
-    [-PublicKeyPath <String>]
+    [-PublicKeyPath <String[]>]
     [-WhatIf]
     [-Confirm]
     [<CommonParameters>]
@@ -68,7 +68,7 @@ ozo-lab-customize-isos
 |`LabPath`|Specifies the lab folder that `ozo-lab-implement-prerequisites -Customization` creates. The aliases are `OZOLabDir` and `OZOADLabDir`. A folder you give is used exactly, without the fallback to `C:\ozo-ad-lab`; a relative path starts from PowerShell's current location. It must be on this computer, not on the network.|`$Env:SystemDrive\ozo-lab`, or `$Env:SystemDrive\ozo-ad-lab` if only that folder exists|
 |`AD`|Builds the two Windows ISOs for the Active Directory lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`Linux`|Builds the AlmaLinux and Debian ISOs for the Linux lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
-|`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
+|`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs, or several paths separated by commas; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
 |`WhatIf`|Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.|Off|
 |`Confirm`|Prompts you for confirmation once for each ISO, before building it or checking whether it already exists. An ISO you decline isn't built, which isn't a failure.|Off|
 
@@ -101,7 +101,14 @@ ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub"
 
 This command builds only the two Linux ISOs, and adds your SSH public key to them.
 
-### Example 5: See what would be built
+### Example 5: Build the Linux ISOs with keys from two files
+```powershell
+ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\agents.pub"
+```
+
+This command builds only the two Linux ISOs, and adds the keys from both files to them.
+
+### Example 6: See what would be built
 ```powershell
 ozo-lab-customize-isos -WhatIf
 ```
@@ -136,10 +143,11 @@ For each Linux ISO, the script:
 This needs no other tool. A VM that starts from the ISO shows a menu with one entry, and installs after 60 seconds, or at once if you press Enter. The VM must use UEFI, as Hyper-V's Generation 2 VMs do.
 
 ### Add an SSH key to the Linux ISOs
-With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key for `root`. Whoever holds the private key controls every VM built from those ISOs, so don't hand them out.
+With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key for `root`. Whoever holds any of the private keys controls every VM built from those ISOs, so don't hand them out.
 
-- Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept.
-- If the file can't be used, the script builds nothing, not even the Windows ISOs, and exits with `1`.
+- Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept: every key gets the comment `ozo-lab-operator`.
+- To add keys from several files, such as yours and a colleague's, separate the paths with commas (version 1.2.0 and later). All the files together can hold up to 10 different keys; a key that is in more than one file, or a path given twice, is added once. The script logs each file with its keys' fingerprints. `powershell.exe -File` and `pwsh -File` pass `a.pub,b.pub` as one path, so start the script with `-Command` to give several.
+- If any file can't be used, the script builds nothing, not even the Windows ISOs, names that file and exits with `1`.
 - If a Linux ISO already exists, the script doesn't build it, names the file to delete and exits with `1`.
 - Once the install has added your key, it locks root's password, so nobody can use the published one. Sign in with `ssh root@<address>` straight away; nothing asks for a password. The VM's console refuses every password until you run `passwd` over SSH and choose one.
 - To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again.

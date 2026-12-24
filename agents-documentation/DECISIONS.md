@@ -184,3 +184,14 @@ supersedes the old one, and note that in the old entry.
 - **Why:** no duplicated ISO code; the general tools serve beyond the lab.
 - **Revisit if:** rebuilt ISOs fail the live Hyper-V Gen2 installs.
 - **Source:** `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md`.
+
+## D28: Several public key files, merged (2026-12-24, the human; design Pshelly)
+
+- **Decision (the human):** `-PublicKeyPath` takes one or more files (`[String[]]`), so the human can add their own key alongside the agents' key. Version **1.2.0**; one path behaves exactly as 1.1.0 (log lines, messages, refusals, exit codes, ISO bytes).
+- **How (Pshelly):** each path goes through the unchanged `ResolveKeyPath`, `ReadKeyFile` and `[OzoPublicKey]::new(bytes)` in order; the first failure builds nothing (exit 1) and is named by its resolved path, or, before it resolves, as "Public key file N of M given with -PublicKeyPath" (never its text, which could be a pasted key). An empty list or an empty or null element is refused as "the path is empty". Then `[OzoPublicKey]::Merge` combines them; `OzoLinuxISO` is unchanged. The log keeps 1.1.0's line per file ("Using the public key file <path>: <fingerprints>") and each file's warnings, written only after every file and the merge succeeded.
+- **Duplicates dropped silently:** a key is its type plus its data; `OzoPublicKey` already rebuilds each line as type, canonical base64 and the fixed comment `ozo-lab-operator`, so equal lines are exactly equal keys, and the first occurrence (and its fingerprint) is kept in the order given. No Information line: the per-file lines already show the repeated fingerprint, and a repeat is harmless.
+- **One file is not de-duplicated:** `Merge` returns a single file's object as it is, so a file that repeats a key still puts it in the ISO twice, as 1.1.0 did (backwards compatibility; harmless to sshd). With several files, repeats inside a file are dropped too.
+- **The 10-key limit:** each file keeps its own limit and message ("it has more than 10 keys"); the merged set, after de-duplication, may hold at most 10 different keys, else "The public key files given with -PublicKeyPath can't be used: together they have N different keys, more than the 10 allowed. No ISO was built."
+- **Comments:** unchanged; every key gets `ozo-lab-operator` (now said in the help and README).
+- **Not done:** splitting a single argument on commas. `-File` passes `a,b` as one string (`powershell-pitfalls.md`), but a comma is legal in a Windows path, so splitting could break an existing call; the README says to use `-Command` for several.
+- **Revisit if:** keys need per-key comments (for revocation by name), or the limit of 10 proves too small.

@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-24 (1.2.0: several public key files)
+
+Agents: the consultant, Pshelly (build).
+- `-PublicKeyPath` is `[String[]]`; keys from all files are merged by `[OzoPublicKey]::Merge` (D28). Help, HelpMessage, README (syntax, table, Example 5, key section), CHANGELOG 1.2.0 row, `.VERSION 1.2.0`.
+- Tests: 4 new in `LinuxClasses.Tests.ps1` (`OzoPublicKey`), 14 new in `CustomizeISOs.Tests.ps1` ("Several public key files (1.2.0)"). Against 1.1.0's script all fail except the single-file guard, which passes on both, as intended. The script-file test's version pin moved to 1.2.0.
+- Results (Pshelly, unelevated): pwsh 7.6.11 and 5.1.26100, 423 passed, 2 skipped (RQ3, by design), exit 0 each; PSSA 1.25.0, 0 findings.
+- Not committed (the consultant commits). Not live-tested.
+
 ## 2026-12-23 (tests: no exact module version pins)
 
 Agents: the consultant, Pshelly (fix), Contesta (audit and official run).

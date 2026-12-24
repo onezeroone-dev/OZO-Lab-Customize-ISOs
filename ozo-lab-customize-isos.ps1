@@ -3,7 +3,7 @@
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
-    .VERSION 1.1.0
+    .VERSION 1.2.0
     .GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
@@ -34,7 +34,7 @@
     .PARAMETER Linux
     Builds the AlmaLinux and Debian ISOs for the Linux lab. With neither -AD nor -Linux, or with both, the script builds all four ISOs.
     .PARAMETER PublicKeyPath
-    Specifies the full path of an SSH public key file, on this computer, to add to the Linux ISOs. The VMs installed from them then accept that key for root, so whoever holds the private key controls every one of them; don't hand those ISOs out. The file can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better); their comments aren't kept. If the file can't be used, no ISO is built, and the exit code is 1. If a Linux ISO already exists, it isn't built, and the script names the file to delete. To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again. With -AD only, this parameter is ignored, and the script says so.
+    Specifies the full path of an SSH public key file, on this computer, to add to the Linux ISOs, or several paths separated by commas, such as your own key file and a colleague's. The VMs installed from them then accept those keys for root, so whoever holds any of the private keys controls every one of them; don't hand those ISOs out. A file can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better), and all the files together can hold up to 10 different keys; a key in more than one of the files is added once. Their comments aren't kept: every key gets the same comment, ozo-lab-operator. If any file can't be used, no ISO is built, the script names that file, and the exit code is 1. If a Linux ISO already exists, it isn't built, and the script names the file to delete. To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again. With -AD only, this parameter is ignored, and the script says so.
     .PARAMETER WhatIf
     Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.
     .PARAMETER Confirm
@@ -51,6 +51,9 @@
     .EXAMPLE
     ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub"
     Builds only the two Linux ISOs, and adds your SSH public key to them.
+    .EXAMPLE
+    ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\agents.pub"
+    Builds only the two Linux ISOs, and adds the keys from both files to them.
     .EXAMPLE
     ozo-lab-customize-isos -WhatIf
     Shows which ISOs the script would build, without building anything.
@@ -85,7 +88,7 @@
     [Parameter(Mandatory=$false,HelpMessage="Specifies the lab folder that ozo-lab-implement-prerequisites -Customization creates.")][Alias("OZOLabDir","OZOADLabDir")][String]$LabPath = (Join-Path -Path $Env:SystemDrive -ChildPath "ozo-lab"),
     [Parameter(Mandatory=$false,HelpMessage="Builds the two Windows ISOs for the Active Directory lab.")][Switch]$AD,
     [Parameter(Mandatory=$false,HelpMessage="Builds the AlmaLinux and Debian ISOs for the Linux lab.")][Switch]$Linux,
-    [Parameter(Mandatory=$false,HelpMessage="Specifies the full path of an SSH public key file to add to the Linux ISOs.")][String]$PublicKeyPath
+    [Parameter(Mandatory=$false,HelpMessage="Specifies the full path of one or more SSH public key files to add to the Linux ISOs.")][String[]]$PublicKeyPath
 )
 
 # CLASSES
@@ -114,26 +117,44 @@ Class Main {
             # Only Windows ISOs are to be built; warn that the key is ignored
             $this.ozoLogger.Write("Ignoring -PublicKeyPath, because only the Windows ISOs are to be built, and they don't take an SSH key.","Warning")
         }
-        # Determine if a public key file was given and Linux ISOs are to be built; read it once, before any ISO is started, so it can't be changed after it was checked
+        # Determine if public key files were given and Linux ISOs are to be built; read each once, before any ISO is started, so none can be changed after it was checked
         [OzoPublicKey] $PublicKey = $null
         If ($BuildLinux -eq $true -And $KeyBound -eq $true) {
-            # Public key file was given; try to read it
-            [String] $KeyPath = ""
+            # Public key files were given; set their paths; @() makes one path an array
+            [String[]] $KeyPaths = @($PublicKeyPath)
+            # Determine if no path at all was given, as from an empty list; count it as one empty path, which is refused as an empty path always was
+            If ($KeyPaths.Count -eq 0) { $KeyPaths = @("") }
+            [System.Collections.Generic.List[String]] $FullPaths = @()
+            [System.Collections.Generic.List[Object]] $Keys = @()
+            # Set the name that a refusal gives; it changes as each file is resolved
+            [String] $KeyName = ""
             Try {
-                $KeyPath = [Main]::ResolveKeyPath($PublicKeyPath,$Cmdlet)
-                $PublicKey = [OzoPublicKey]::new([Main]::ReadKeyFile($KeyPath))
-                # Success; log the path, the fingerprints and any warnings
-                $this.ozoLogger.Write(("Using the public key file " + $KeyPath + ": " + ($PublicKey.Fingerprints -join ", ")),"Information")
-                # Iterate over the key file's warnings; log each one
-                ForEach ($Warning in $PublicKey.Warnings) { $this.ozoLogger.Write(("The public key file " + $KeyPath + ": " + $Warning),"Warning") }
+                # Iterate over the paths; resolve, read and check each in turn, so the first that fails is the one named
+                For ([Int32] $Index = 0; $Index -lt $KeyPaths.Count; $Index++) {
+                    # Name the file without its path until the path is resolved, because an unresolved one could be a pasted key
+                    $KeyName = "The public key file given with -PublicKeyPath"
+                    # Determine if several paths were given; name the file by its place among them
+                    If ($KeyPaths.Count -gt 1) { $KeyName = "Public key file " + ($Index + 1) + " of " + $KeyPaths.Count + " given with -PublicKeyPath" }
+                    [String] $KeyPath = [Main]::ResolveKeyPath($KeyPaths[$Index],$Cmdlet)
+                    $KeyName = "The public key file " + $KeyPath
+                    $Keys.Add([OzoPublicKey]::new([Main]::ReadKeyFile($KeyPath)))
+                    $FullPaths.Add($KeyPath)
+                }
+                # Determine if several files were given; a refusal from here on is about all of them
+                If ($KeyPaths.Count -gt 1) { $KeyName = "The public key files given with -PublicKeyPath" }
+                # Merge the files' keys into one set for the ISOs; one file's set is used as it is
+                $PublicKey = [OzoPublicKey]::Merge($Keys.ToArray())
+                # Success; iterate over the files; log each one's path, fingerprints and any warnings
+                For ([Int32] $Index = 0; $Index -lt $FullPaths.Count; $Index++) {
+                    $this.ozoLogger.Write(("Using the public key file " + $FullPaths[$Index] + ": " + ($Keys[$Index].Fingerprints -join ", ")),"Information")
+                    # Iterate over the key file's warnings; log each one
+                    ForEach ($Warning in $Keys[$Index].Warnings) { $this.ozoLogger.Write(("The public key file " + $FullPaths[$Index] + ": " + $Warning),"Warning") }
+                }
             } Catch {
                 # Failure; show only a reason that this script wrote, because another error's text could hold the file's content
                 [String] $Reason = "it couldn't be read"
                 # Determine if the reason is one that this script wrote
                 If ($_.Exception -is [System.IO.InvalidDataException]) { $Reason = $_.Exception.Message }
-                # Determine if the path was resolved; an unresolved one could be a pasted key, so leave it out
-                [String] $KeyName = "The public key file given with -PublicKeyPath"
-                If ([String]::IsNullOrEmpty($KeyPath) -eq $false) { $KeyName = "The public key file " + $KeyPath }
                 # Log the refusal, set the exit code and build nothing
                 $this.ozoLogger.Write(($KeyName + " can't be used: " + $Reason + ". No ISO was built."),"Error")
                 $this.ExitCode = 1
@@ -1809,6 +1830,30 @@ Class OzoPublicKey {
         }
         # Determine if there are no keys
         If ($this.Lines.Count -eq 0) { [OzoPublicKey]::Refuse("it has no public key in it") }
+    }
+    # METHODS: Constructor method for several key files
+    OzoPublicKey([OzoPublicKey[]]$Keys) {
+        # Iterate over the key files' keys, each already checked; keep each key once, because a line holds only its type, its data in base64's one standard form and the same comment, so two lines are equal exactly when their keys are; each file's warnings stay with that file
+        ForEach ($Key in $Keys) {
+            For ([Int32] $Index = 0; $Index -lt $Key.Lines.Count; $Index++) {
+                # Determine if the key isn't already in the set
+                If ($this.Lines.Contains($Key.Lines[$Index]) -eq $false) {
+                    # Key is new; add it and its fingerprint
+                    $this.Lines.Add($Key.Lines[$Index])
+                    $this.Fingerprints.Add($Key.Fingerprints[$Index])
+                }
+            }
+        }
+        # Determine if there are no keys, or more than one file may hold
+        If ($this.Lines.Count -eq 0) { [OzoPublicKey]::Refuse("they have no public key in them") }
+        If ($this.Lines.Count -gt 10) { [OzoPublicKey]::Refuse(("together they have " + $this.Lines.Count + " different keys, more than the 10 allowed")) }
+    }
+    # METHODS: Merge static method
+    static [OzoPublicKey] Merge([OzoPublicKey[]]$Keys) {
+        # Determine if there is one key file; return its keys as they are, as before several files were allowed
+        If ($Keys.Count -eq 1) { return $Keys[0] }
+        # Return the keys of all the files, each key once
+        return [OzoPublicKey]::new($Keys)
     }
     # METHODS: GetBytes method
     [Byte[]] GetBytes() {

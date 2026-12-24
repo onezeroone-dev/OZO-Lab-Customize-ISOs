@@ -153,8 +153,8 @@ Describe "Script file" {
         $Description.Trim().Length | Should -BeLessThan 4000
     }
 
-    It "has version 1.1.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
-        $script:Text | Should -Match '\.VERSION 1\.1\.0'
+    It "has version 1.2.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
+        $script:Text | Should -Match '\.VERSION 1\.2\.0'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
         $script:Text | Should -Match ([Regex]::Escape('.COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).'))
@@ -1762,8 +1762,8 @@ Describe "ozo-lab-customize-isos" {
             Function New-KeyFile {
                 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes under the Pester TestDrive only.')]
                 [CmdletBinding()]
-                Param ([String]$Root, [String]$Text = (New-OZOTestKey))
-                $Path = Join-Path -Path $Root -ChildPath "key.pub"
+                Param ([String]$Root, [String]$Text = (New-OZOTestKey), [String]$Name = "key.pub")
+                $Path = Join-Path -Path $Root -ChildPath $Name
                 [System.IO.File]::WriteAllText($Path, $Text)
                 return $Path
             }
@@ -2217,6 +2217,124 @@ Describe "ozo-lab-customize-isos" {
                 & $script:ScriptUnderTest -Linux -PublicKeyPath (New-KeyFile -Root $Root -Text (New-OZOTestKey -Type "ssh-rsa" -Bits 2048))
                 @($global:OZOTestLog | Where-Object { $_.Level -eq "Warning" -and $_.Message -like "*line 1 is an RSA key of 2048 bits*" }).Count | Should -Be 1
                 $global:LASTEXITCODE | Should -Be 0
+            }
+        }
+
+        Describe "Several public key files (1.2.0)" {
+            BeforeAll {
+                # Get-NumberedKey function; returns an Ed25519 key line that differs for each number, with a comment
+                Function Get-NumberedKey {
+                    Param ([Int32]$Number, [String]$Comment = " someone@example")
+                    New-OZOTestKey -Fields (, [Byte[]]@(1..32 | ForEach-Object { ($_ + $Number) % 256 })) -Comment $Comment
+                }
+                # Get-KeyBlock function; returns the key file that an ISO gets for key lines, one line each with the script's comment, as a pattern
+                Function Get-KeyBlock {
+                    Param ([String[]]$Line)
+                    [Regex]::Escape((($Line | ForEach-Object { ($_ -replace " [^ ]+$", "") + " ozo-lab-operator`n" }) -join ""))
+                }
+                # Get-Fingerprint function; returns a key line's SHA-256 fingerprint as ssh-keygen shows it, worked out here rather than by the script
+                Function Get-Fingerprint {
+                    Param ([String]$Line)
+                    $SHA256 = [System.Security.Cryptography.SHA256]::Create()
+                    Try { "SHA256:" + [Convert]::ToBase64String($SHA256.ComputeHash([Convert]::FromBase64String($Line.Split(" ")[1]))).TrimEnd("=") } Finally { $SHA256.Dispose() }
+                }
+                # Get-KeyLog function; returns the log's lines about key files, with their levels, in order
+                Function Get-KeyLog {
+                    @($global:OZOTestLog | Where-Object { $_.Message -like "*public key file*" } | ForEach-Object { $_.Level + ": " + $_.Message })
+                }
+            }
+            It "adds the keys of two files to both ISOs, and logs each file with its own fingerprints and warnings" {
+                $Root = New-LinuxHost
+                $Mine = New-KeyFile -Root $Root -Name "mine.pub" -Text (New-OZOTestKey -Type "ssh-rsa" -Bits 2048)
+                $Agents = New-KeyFile -Root $Root -Name "agents.pub" -Text ((New-OZOTestKey) + "`n" + (Get-NumberedKey -Number 1))
+                & $script:ScriptUnderTest -Linux -PublicKeyPath $Mine, $Agents
+                $global:LASTEXITCODE | Should -Be 0
+                ForEach ($Distribution in @("AlmaLinux", "Debian")) {
+                    Get-ISOText -Root $Root -Distribution $Distribution | Should -MatchExactly ("[0-9A-F]ozo-root-keys\.cfg\x00+" + (Get-KeyBlock -Line @((New-OZOTestKey -Type "ssh-rsa" -Bits 2048), (New-OZOTestKey), (Get-NumberedKey -Number 1))) + "\x00*070701")
+                }
+                $Fingerprints = @((New-OZOTestKey -Type "ssh-rsa" -Bits 2048), (New-OZOTestKey), (Get-NumberedKey -Number 1) | ForEach-Object { Get-Fingerprint -Line $_ })
+                Get-KeyLog | Should -Be @(
+                    ("Information: Using the public key file " + $Mine + ": " + $Fingerprints[0])
+                    ("Warning: The public key file " + $Mine + ": line 1 is an RSA key of 2048 bits, which is shorter than the 3072 bits recommended today")
+                    ("Information: Using the public key file " + $Agents + ": " + $Fingerprints[1] + ", " + $Fingerprints[2])
+                )
+                Get-LogText | Should -Match ([Regex]::Escape("OZO-Linux-Lab-Debian results: Added root's SSH key " + ($Fingerprints -join ", ")))
+            }
+            It "adds a key once when <Case>" -ForEach @(
+                @{ Case = "two files hold it, with different comments"; Second = { Param ($Root) New-KeyFile -Root $Root -Name "colleague.pub" -Text ((New-OZOTestKey -Comment " colleague@host") + "`n" + (Get-NumberedKey -Number 1)) }; Expected = 2 }
+                @{ Case = "the same path is given twice"; Second = { Param ($Root) Join-Path -Path $Root -ChildPath "mine.pub" }; Expected = 1 }
+            ) {
+                $Root = New-LinuxHost
+                $First = New-KeyFile -Root $Root -Name "mine.pub"
+                $Second = . $Second $Root $First
+                & $script:ScriptUnderTest -Linux -PublicKeyPath $First, $Second
+                $global:LASTEXITCODE | Should -Be 0
+                $Lines = @((New-OZOTestKey), (Get-NumberedKey -Number 1))[0..($Expected - 1)]
+                Get-ISOText -Root $Root -Distribution "Debian" | Should -MatchExactly ("[0-9A-F]ozo-root-keys\.cfg\x00+" + (Get-KeyBlock -Line $Lines) + "\x00*070701")
+                # Each file is still logged, and nothing is said about the repeat
+                Get-KeyLog | Should -Be @(
+                    ("Information: Using the public key file " + $First + ": " + (Get-Fingerprint -Line (New-OZOTestKey)))
+                    ("Information: Using the public key file " + $Second + ": " + ((@((New-OZOTestKey), (Get-NumberedKey -Number 1))[0..($Expected - 1)] | ForEach-Object { Get-Fingerprint -Line $_ }) -join ", "))
+                )
+            }
+            It "allows 10 different keys across the files once repeats are dropped" {
+                $Root = New-LinuxHost
+                $Six = New-KeyFile -Root $Root -Name "six.pub" -Text ((1..6 | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+                $FourNew = New-KeyFile -Root $Root -Name "four.pub" -Text ((5..10 | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+                & $script:ScriptUnderTest -Linux -PublicKeyPath $Six, $FourNew
+                $global:LASTEXITCODE | Should -Be 0
+                Get-ISOText -Root $Root -Distribution "Debian" | Should -MatchExactly ("[0-9A-F]ozo-root-keys\.cfg\x00+" + (Get-KeyBlock -Line @(1..10 | ForEach-Object { Get-NumberedKey -Number $_ })) + "\x00*070701")
+            }
+            It "refuses 11 different keys across the files, though each has fewer than 10, and builds nothing" {
+                $Root = New-LinuxHost
+                $Six = New-KeyFile -Root $Root -Name "six.pub" -Text ((1..6 | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+                $Five = New-KeyFile -Root $Root -Name "five.pub" -Text ((7..11 | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+                & $script:ScriptUnderTest -PublicKeyPath $Six, $Five
+                Assert-NothingBuilt -Root $Root
+                $global:OZOTestStaging.Count | Should -Be 0
+                @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" } | ForEach-Object { $_.Message }) | Should -Be @("The public key files given with -PublicKeyPath can't be used: together they have 11 different keys, more than the 10 allowed. No ISO was built.")
+                Get-LogText | Should -Not -Match "Using the public key file|AAAA"
+            }
+            It "builds nothing and names the file when file <Bad> of three can't be used" -ForEach @(@{ Bad = 1 }, @{ Bad = 2 }, @{ Bad = 3 }) {
+                $Root = New-LinuxHost
+                $Paths = @(1..3 | ForEach-Object { New-KeyFile -Root $Root -Name ("key" + $_ + ".pub") -Text (Get-NumberedKey -Number $_) })
+                [System.IO.File]::WriteAllText($Paths[$Bad - 1], "-----BEGIN OPENSSH PRIV" + "ATE KEY-----`nMARKER`n")
+                & $script:ScriptUnderTest -PublicKeyPath $Paths
+                Assert-NothingBuilt -Root $Root
+                $global:OZOTestStaging.Count | Should -Be 0
+                Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly
+                @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" } | ForEach-Object { $_.Message }) | Should -Be @("The public key file " + $Paths[$Bad - 1] + " can't be used: line 1 starts a private key; give the public key instead, whose file name usually ends in .pub. No ISO was built.")
+                Get-LogText | Should -Not -Match "Using the public key file|MARKER|AAAA"
+            }
+            It "refuses <Case> as file 2 of 2 without showing it, and builds nothing" -ForEach @(
+                @{ Case = "an empty path"; Value = ""; Reason = "the path is empty" }
+                @{ Case = "a null path"; Value = $null; Reason = "the path is empty" }
+                @{ Case = "a pasted key"; Value = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMARKER"; Reason = "-PublicKeyPath takes the path of a file, not the key itself" }
+                @{ Case = "a network path"; Value = "\\MARKER\share\key.pub"; Reason = "the file must be on this computer, not on the network" }
+            ) {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest -PublicKeyPath (New-KeyFile -Root $Root), $Value
+                Assert-NothingBuilt -Root $Root
+                @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" } | ForEach-Object { $_.Message }) | Should -Be @("Public key file 2 of 2 given with -PublicKeyPath can't be used: " + $Reason + ". No ISO was built.")
+                Get-LogText | Should -Not -Match "Using the public key file|MARKER|AAAA"
+            }
+            It "refuses an empty list of paths as it refuses an empty path" {
+                $Root = New-LinuxHost
+                & $script:ScriptUnderTest -PublicKeyPath @()
+                Assert-NothingBuilt -Root $Root
+                @($global:OZOTestLog | Where-Object { $_.Level -eq "Error" } | ForEach-Object { $_.Message }) | Should -Be @("The public key file given with -PublicKeyPath can't be used: the path is empty. No ISO was built.")
+            }
+            It "keeps one file exactly as before: a repeated key stays, and the log and the ISO are as in 1.1.0" {
+                $Root = New-LinuxHost
+                $Path = New-KeyFile -Root $Root -Text ((New-OZOTestKey) + "`n" + (New-OZOTestKey -Comment " again") + "`n" + (New-OZOTestKey -Type "ssh-rsa" -Bits 2048))
+                & $script:ScriptUnderTest -Linux -PublicKeyPath $Path
+                $global:LASTEXITCODE | Should -Be 0
+                Get-ISOText -Root $Root -Distribution "AlmaLinux" | Should -MatchExactly ("[0-9A-F]ozo-root-keys\.cfg\x00+" + (Get-KeyBlock -Line @((New-OZOTestKey), (New-OZOTestKey), (New-OZOTestKey -Type "ssh-rsa" -Bits 2048))) + "\x00*070701")
+                $Fingerprints = @((New-OZOTestKey), (New-OZOTestKey), (New-OZOTestKey -Type "ssh-rsa" -Bits 2048) | ForEach-Object { Get-Fingerprint -Line $_ })
+                Get-KeyLog | Should -Be @(
+                    ("Information: Using the public key file " + $Path + ": " + ($Fingerprints -join ", "))
+                    ("Warning: The public key file " + $Path + ": line 3 is an RSA key of 2048 bits, which is shorter than the 3072 bits recommended today")
+                )
             }
         }
 

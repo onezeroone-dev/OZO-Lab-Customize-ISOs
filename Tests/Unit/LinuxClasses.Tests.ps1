@@ -438,6 +438,16 @@ Describe "OzoPublicKey" {
             Param ([String]$Text)
             [OzoPublicKey]::new([System.Text.Encoding]::UTF8.GetBytes($Text))
         }
+        # Get-NumberedKey function; returns an Ed25519 key line that differs for each number, with a comment
+        Function Get-NumberedKey {
+            Param ([Int32]$Number, [String]$Comment = " someone@example")
+            New-OZOTestKey -Fields (, [Byte[]]@(1..32 | ForEach-Object { ($_ + $Number) % 256 })) -Comment $Comment
+        }
+        # Get-KeyLine function; returns the line that the ISO gets for a key line
+        Function Get-KeyLine {
+            Param ([String]$Line)
+            ($Line -replace " [^ ]+$", "") + " ozo-lab-operator"
+        }
     }
     It "accepts <Type> <Bits>, with its pinned fingerprint" -ForEach @(
         @{ Type = "ssh-ed25519"; Bits = 0; Fingerprint = "SHA256:YthoqqPw5H4RhXXx+9sqFPG+OqJfZziHaX63QZrI0kw" }
@@ -493,6 +503,39 @@ Describe "OzoPublicKey" {
         $Line = New-OZOTestKey
         (Read-TestKey -Text ((@($Line) * 10) -join "`n")).Lines.Count | Should -Be 10
         { Read-TestKey -Text ((@($Line) * 11) -join "`n") } | Should -Throw -ExpectedMessage "*more than 10 keys*"
+    }
+    It "keeps one file's keys as they are, a repeated key included, as before several files were allowed" {
+        $Line = Get-NumberedKey -Number 1
+        $Key = Read-TestKey -Text ((@($Line, $Line) -join "`n"))
+        $Merged = [OzoPublicKey]::Merge(@($Key))
+        [Object]::ReferenceEquals($Merged, $Key) | Should -BeTrue
+        $Merged.Lines.Count | Should -Be 2
+    }
+    It "merges several files' keys in the order given, keeping each key once, whatever its comment, with its fingerprint" {
+        $First = Read-TestKey -Text ((@((Get-NumberedKey -Number 1), (Get-NumberedKey -Number 2), (Get-NumberedKey -Number 1 -Comment " again")) -join "`n"))
+        $Second = Read-TestKey -Text ((@((Get-NumberedKey -Number 2 -Comment " colleague@host"), (Get-NumberedKey -Number 3)) -join "`n"))
+        $Merged = [OzoPublicKey]::Merge(@($First, $Second))
+        [System.Text.Encoding]::ASCII.GetString($Merged.GetBytes()) | Should -BeExactly ((@(1, 2, 3) | ForEach-Object { (Get-KeyLine -Line (Get-NumberedKey -Number $_)) + "`n" }) -join "")
+        $Merged.Fingerprints | Should -Be @($First.Fingerprints[0], $First.Fingerprints[1], $Second.Fingerprints[1])
+        # Each file's own set is unchanged, and the warnings stay with each file
+        $First.Lines.Count | Should -Be 3
+        $Merged.Warnings.Count | Should -Be 0
+    }
+    It "merges the same file given twice into its keys, once each" {
+        $Text = (@((Get-NumberedKey -Number 1), (New-OZOTestKey -Type "ssh-rsa")) -join "`n")
+        $Merged = [OzoPublicKey]::Merge(@((Read-TestKey -Text $Text), (Read-TestKey -Text $Text)))
+        $Merged.Lines | Should -Be @((Get-KeyLine -Line (Get-NumberedKey -Number 1)), (Get-KeyLine -Line (New-OZOTestKey -Type "ssh-rsa")))
+    }
+    It "accepts 10 different keys across files once repeats are dropped, and refuses 11, without showing any key" {
+        $Six = Read-TestKey -Text ((1..6 | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+        $FourAndTwoAgain = Read-TestKey -Text ((@(5..10) | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+        ([OzoPublicKey]::Merge(@($Six, $FourAndTwoAgain))).Lines.Count | Should -Be 10
+        $Five = Read-TestKey -Text ((7..11 | ForEach-Object { Get-NumberedKey -Number $_ }) -join "`n")
+        $Failure = $null
+        Try { $null = [OzoPublicKey]::Merge(@($Six, $Five)) } Catch { $Failure = $_.Exception.GetBaseException() }
+        $Failure | Should -Not -BeNullOrEmpty
+        $Failure.GetType().FullName | Should -Be "System.IO.InvalidDataException"
+        $Failure.Message | Should -BeExactly "together they have 11 different keys, more than the 10 allowed"
     }
     It "accepts 16 KB and refuses one byte more" {
         $Text = (New-OZOTestKey) + "`n#"
