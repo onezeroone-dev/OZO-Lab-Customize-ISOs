@@ -2,7 +2,18 @@
 
 **ISO customizers plan approved (the human, 2026-12-22):** This repo keeps its name, parameters, output and exit codes, but is slimmed to call OZO-Customize-Windows-ISOs and the new public OZO-Customize-Linux-ISOs (step 5: characterization tests on 1.1.0 first). Unchanged means exit codes, file names and locations, ACLs and message levels; wording may change (H10). Its PowerShell Linux ISO patcher is retired once rebuilt ISOs pass the same live Hyper-V Gen2 installs (H1). The Linux engine always runs unelevated in WSL; the elevated lab starts it as the desktop user (H3). Plan: `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md` ("The human's answers" and "Revised order of work"); progress in `claude/global-projects/ozo-systems-automation/STATUS.md`, step 5. This repo's own next steps below wait on that plan.
 
-Last handoff: 2026-12-19
+Last handoff: 2026-12-24
+
+**1.2.0 is on `development`, not released (2026-12-24):** `-PublicKeyPath`
+takes one or more key files (the human asked, to add their own key beside
+the agents'). Pshelly wrote it (D28; LOG.md 2026-12-24): one path is
+byte-identical to 1.1.0; each file gets 1.1.0's refusals and any failure
+builds nothing; several files are merged, duplicates dropped, at most 10
+keys in total; every key's comment is `ozo-lab-operator`. Unit suite 423
+passed, 2 skipped (RQ3), on pwsh 7.6.11 and 5.1; PSSA 0; 17 of the 18 new
+tests fail on the old code (the single-file guard passes on both, by
+design). **Not yet audited by Contesta.** The ISO Customizers session was
+told (its engine and build contract take over key checking later).
 
 `ozo-lab-customize-isos.ps1` builds the two Windows ISOs and the AlmaLinux and
 Debian ones for OZO Lab (global project:
@@ -29,7 +40,23 @@ None.
 
 ## Next steps
 
-Nothing is urgent; all optional. Ask the human which, if any.
+0. **Release 1.2.0**, in order:
+   a. **Ask the human** about Pshelly's choice: duplicates are dropped only
+      when several files are given, so a single file that repeats a key
+      keeps the repeat (as 1.1.0 did). Fine, or always de-duplicate?
+   b. Contesta audits the suite (commands in KNOWLEDGE.md).
+   c. Suggest Commela (new help, README key section, error strings) and
+      PaulBlart (several people's keys give root on every VM; all keys share
+      the comment `ozo-lab-operator`, so revoking one by name inside a VM is
+      harder; Pshelly rates it Informational/Low). The human decides.
+   d. **GPL-3.0-only switch** at this release (still GPL-2.0-only): LICENSE
+      (copy OZOFiles' committed LICENSE), `.COPYRIGHT`, `.NOTES`, README,
+      and any tests asserting them; model: OZO-Lab-Implement-Prerequisites
+      1.0.4 and OZO-GitHub-Backup.
+   e. `merge-release` (tag `v1.2.0`), the human publishes, the consultant
+      verifies the nupkg; then tell the ISO Customizers session "done".
+
+Older items below are optional; ask the human which, if any.
 
 1. **Optional, minor, Pshelly:** Contesta's surviving mutant D6p: the D6/D7
    test's `Set-Acl` mocks key on `-LiteralPath`, so a `-Path` call is missed
