@@ -153,11 +153,41 @@ Describe "Script file" {
         $Description.Trim().Length | Should -BeLessThan 4000
     }
 
-    It "has version 1.2.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-2.0-only copyright line" {
+    It "has version 1.2.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-3.0-only copyright line" {
         $script:Text | Should -Match '\.VERSION 1\.2\.0'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
-        $script:Text | Should -Match ([Regex]::Escape('.COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).'))
+        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 3 only (GPL-3.0-only).') + '\r?$')
+    }
+    It "ends .NOTES with the copyright and GPL-3.0-only notice, version 3 only and never 'or later', because a Gallery install has no LICENSE file" {
+        $Notes = $script:Ast.GetHelpContent().Notes
+        $Notes | Should -Not -BeNullOrEmpty
+        # The licence paragraph is the last one, starting at its copyright line; other paragraphs may say "or later" of module versions
+        $Index = $Notes.LastIndexOf("Copyright (C)")
+        $Index | Should -BeGreaterThan 0
+        $Notice = $Notes.Substring($Index) -replace '\s+', ' '
+        $Notice.Trim() | Should -BeExactly 'Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-3.0-only. This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 only. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/gpl-3.0.html for details.'
+        $Notice | Should -Not -Match 'or later|any later version|GPL-3\.0-or-later|GPL-2\.0|old-licenses'
+    }
+    It "says in the README's License section that the script is GPL-3.0-only, with version 3's warranty sections, never 'or later'" {
+        $Readme = [System.IO.File]::ReadAllText((Join-Path -Path $PSScriptRoot -ChildPath "..\..\README.md"))
+        # Should -Match doesn't set $Matches here, so match with .NET
+        $Match = [Regex]::Match($Readme, '(?ms)^## License\r?\n(.*?)^## ')
+        $Match.Success | Should -BeTrue
+        $Section = $Match.Groups[1].Value
+        $Section | Should -Match '(?m)^Copyright \(C\) 2025-2026 Andy Lievertz\.\r?$'
+        $Section | Should -Match ([Regex]::Escape('released under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE)'))
+        $Section | Should -Match 'see sections 15 and 16 of the licence'
+        $Section | Should -Not -Match 'or later|any later version|GPL-3\.0-or-later|GPL-2\.0-only\)\]|sections 11 and 12'
+    }
+    It "has a LICENSE file that is the unmodified GNU General Public License, version 3 (gnu.org's gpl-3.0.txt)" {
+        $License = [System.IO.File]::ReadAllText((Join-Path -Path $PSScriptRoot -ChildPath "..\..\LICENSE")).Replace("`r`n", "`n")
+        $License | Should -Match '\A\s*GNU GENERAL PUBLIC LICENSE\n\s*Version 3, 29 June 2007\n'
+        # SHA-256 of https://www.gnu.org/licenses/gpl-3.0.txt with LF line endings; the checkout has CRLF (.gitattributes)
+        $Sha = [System.Security.Cryptography.SHA256]::Create()
+        $Hash = -join @($Sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($License)) | ForEach-Object { $_.ToString("x2") })
+        $Sha.Dispose()
+        $Hash | Should -Be "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
     }
     It "requires elevation, Windows PowerShell 5.1, OZO 1.10.0, OZOFiles 1.3.0 and OZOLogger 1.2.1, in that order" {
         $Requirements = $script:Ast.ScriptRequirements
@@ -1415,13 +1445,15 @@ Describe "ozo-lab-customize-isos" {
             $Existing = Join-Path -Path $Root -ChildPath "Users\tester\Downloads\OZO-AD-Lab-Windows-Client.iso"
             Set-Content -LiteralPath $Existing -Value "earlier run"
             $Before = (Get-OZOTestVMFileAcl -Path $Existing).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)
-            # Record each Set-Acl call; apply one on the existing ISO to the real file, so the unchanged-SDDL check below would see it, not only the count
-            Mock -CommandName Set-Acl -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Security = $AclObject }) }
-            Mock -CommandName Set-Acl -ParameterFilter { "$LiteralPath" -eq $Existing } -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Security = $AclObject }); Set-OZOTestVMFileAcl -Path ([String]$LiteralPath) -Security $AclObject }
+            # Record each Set-Acl call, whether it names the file with -LiteralPath or -Path (Contesta's mutant D6p used -Path), and which parameter it used; apply one on the existing ISO to the real file, so the unchanged-SDDL check below would see it, not only the count
+            Mock -CommandName Set-Acl -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = ("$LiteralPath" + "$Path"); ByPath = $PesterBoundParameters.ContainsKey("Path"); Security = $AclObject }) }
+            Mock -CommandName Set-Acl -ParameterFilter { "$LiteralPath" -eq $Existing -or "$Path" -eq $Existing } -MockWith { $global:OZOTestAcls.Add([PSCustomObject]@{ Path = ("$LiteralPath" + "$Path"); ByPath = $PesterBoundParameters.ContainsKey("Path"); Security = $AclObject }); Set-OZOTestVMFileAcl -Path ("$LiteralPath" + "$Path") -Security $AclObject }
             & $script:ScriptUnderTest -AD
             $global:LASTEXITCODE | Should -Be 0
             Get-LogText | Should -Match ([Regex]::Escape("OZO-AD-Lab-Windows-Client results: Skipped, because " + $Existing + " already exists"))
             @($global:OZOTestAcls | Where-Object { $_.Path -like "*OZO-AD-Lab-Windows-Client*" }).Count | Should -Be 0
+            # Every Set-Acl call names its file with -LiteralPath, because the lab and Downloads paths can contain wildcard characters
+            @($global:OZOTestAcls | Where-Object { $_.ByPath -eq $true }).Count | Should -Be 0
             Get-Content -LiteralPath $Existing | Should -Be "earlier run"
             (Get-OZOTestVMFileAcl -Path $Existing).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access) | Should -Be $Before
             Should -Invoke -CommandName Get-VM -Times 0 -Exactly

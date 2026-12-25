@@ -237,21 +237,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests
 
 The test script exits with `0` only when the whole run passed. Otherwise it exits with the number of failed tests, test files and setup blocks (at least `1`), so a test file that fails to load also fails the run. It writes a warning for each skipped test; skipped tests don't change the exit code. In an elevated session, it refuses to run and exits with `1`. Add `-Output Detailed` to list every test. To install Pester, run `Install-Module -Name Pester -Scope CurrentUser -Force -SkipPublisherCheck`; `-Force` installs it beside the Pester 3.4.0 that ships with Windows.
 
-The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them. They never touch the lab folder.
+The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them, by setting the environment variable `OZO_LIVE_TESTS` to `1`. Without it, each live test is skipped and says how to ask for it. Once you've asked, a test whose requirements this computer doesn't meet fails and names what's missing, so a live run can't look fine without having tested anything. They never touch the lab folder.
 
-The mount tests mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. They need an elevated session and the ADK, and skip themselves otherwise.
+The mount tests mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. The staging tests check the staging folder's permissions and that copying a build folder doesn't follow a junction. All of them need an elevated session, and the mount tests also need the ADK.
 
-The Hyper-V test, `Tests\Live\VMReadAccess.Live.Tests.ps1`, checks that a Hyper-V virtual machine (VM) can still start from an ISO that the script rebuilt after it was attached, because of the permissions the script gives the ISO. It doesn't need elevation, only an account that can manage Hyper-V; membership of the Hyper-V Administrators group is enough. It creates a temporary Generation 2 VM named `OZO ISO ACL Test` followed by eight hexadecimal characters, with no disk and no network adapter, and a temporary folder named `OZO-ISO-ACL-Test-` followed by the same kind of suffix in your `%TEMP%` folder. When it finishes, it removes that VM and that folder, and nothing else. Where Hyper-V isn't available (the Hyper-V PowerShell module is missing, or the account can't reach the Hyper-V host), it skips itself and says why.
+The Hyper-V test, `Tests\Live\VMReadAccess.Live.Tests.ps1`, checks that a Hyper-V virtual machine (VM) can still start from an ISO that the script rebuilt after it was attached, because of the permissions the script gives the ISO. It doesn't need elevation, only an account that can manage Hyper-V; membership of the Hyper-V Administrators group is enough. It creates a temporary Generation 2 VM named `OZO ISO ACL Test` followed by eight hexadecimal characters, with no disk and no network adapter, and a temporary folder named `OZO-ISO-ACL-Test-` followed by the same kind of suffix in your `%TEMP%` folder. When it finishes, it removes that VM and that folder, and nothing else. Where Hyper-V isn't available (the Hyper-V PowerShell module is missing, or the account can't reach the Hyper-V host), it fails and says why.
 
-To run all the live tests, in an elevated session, run the command below. This includes the Hyper-V test, so the temporary VM appears in Hyper-V Manager while it runs.
+To run all the live tests, in an elevated session, run the commands below. This includes the Hyper-V test, so the temporary VM appears in Hyper-V Manager while it runs; on a computer without Hyper-V, add `-ExcludeTagFilter HyperV` to leave it out.
 
 ```powershell
+$Env:OZO_LIVE_TESTS = "1"
 Invoke-Pester -Path .\Tests\Live -Output Detailed
 ```
 
 To run only the Hyper-V test, in a session that doesn't need to be elevated, run:
 
 ```powershell
+$Env:OZO_LIVE_TESTS = "1"
 Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed
 ```
 
@@ -269,7 +271,7 @@ See [the OZO Lab Customize ISOs change log](CHANGELOG.md).
 ## License
 Copyright (C) 2025-2026 Andy Lievertz.
 
-This script is free software, released under the [GNU General Public License, version 2 only (GPL-2.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
+This script is free software, released under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 15 and 16 of the licence. Version 1.2.0 is the first release under version 3; versions 1.1.0 and earlier were released under version 2 of the licence, and keep the licence they shipped with.
 
 ## Trademarks
 AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered trademark owned by Software in the Public Interest, Inc. Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Active Directory, Hyper-V, PowerShell, Windows and Windows Server are trademarks of the Microsoft group of companies. GitHub is a trademark of GitHub, Inc. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations; their names are used only to identify the software that the script works with or was built with.

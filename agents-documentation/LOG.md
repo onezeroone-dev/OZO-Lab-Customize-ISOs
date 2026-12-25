@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-25 (1.2.0 release prep: GPL-3.0-only, D6p, live tests fail once asked for)
+
+Agents: Pshelly (build), for the consultant.
+- **GPL-3.0-only** (STATUS 0d; model OZO-Lab-Implement-Prerequisites `7ec67b5`): LICENSE is a byte copy of OZOFiles' (working-tree sha256 `230184f6...d2b7f4809` and git blob `f288702d` both equal OZOFiles'); `.COPYRIGHT`, `.NOTES` notice, README License section (sections 15 and 16; 1.1.0 and earlier keep GPL-2.0-only), CHANGELOG 1.2.0 row (dated 2026-Dec-25). SECURITY.md and CLAUDE.md name no licence. Tests: the copyright test now asserts GPL-3.0-only; 3 new (`.NOTES` notice exact, README section, LICENSE hash); all 4 fail on HEAD's files; a README "or any later version" mutant and Contesta's `.NOTES` "either version 3 ... or (at your option) any later version" mutant are both killed.
+- **D6p** (STATUS 1): the D6/D7 test's `Set-Acl` mocks record and filter on `-LiteralPath` or `-Path`, and assert no call used `-Path`. Mutant D6p (skip path calls `Set-Acl -Path` on the existing Downloads ISO): old test passes (survives), new test fails (killed). D6m still killed by both. Scratch copy, fresh pwsh child per run.
+- **Live tests** (STATUS 7, rule 3): opt-in `$Env:OZO_LIVE_TESTS = "1"`; not asked: skip with that reason, nothing created; asked: a missing requirement fails and is named (`Tests/Support/OZOLiveTest.ps1`). Comments at the top of both Live files and README "Running the tests" updated. Verified unelevated on 7 and 5.1 (KNOWLEDGE.md). The asked HyperV run was not done: auto mode refused creating the throwaway VM.
+- Results: unit 426 passed, 2 skipped (RQ3), exit 0 on pwsh 7.6.11 and 5.1.26100.10248; PSSA 0. Not committed (the consultant commits).
+
 ## 2026-12-24 (1.2.0: several public key files)
 
 Agents: the consultant, Pshelly (build).

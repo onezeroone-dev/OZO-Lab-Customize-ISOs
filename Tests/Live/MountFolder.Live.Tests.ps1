@@ -1,11 +1,16 @@
-# Live tests: mount a real, tiny ISO at a folder, the way the script mounts each evaluation ISO in the lab's Mount folder. They need an elevated session and the Windows ADK's oscdimg.exe, and skip with a reason otherwise. They never touch the lab folder: everything happens under the Pester TestDrive.
+# Live tests: mount a real, tiny ISO at a folder, the way the script mounts each evaluation ISO in the lab's Mount folder, and check staging and links. They run only when asked for, with $Env:OZO_LIVE_TESTS set to 1, and skip with that reason otherwise. Once asked for, a missing requirement fails each test that needs it and names the requirement: every test here needs an elevated session, and the mount tests also need the Windows ADK's oscdimg.exe. They never touch the lab folder: everything happens under the Pester TestDrive.
 BeforeAll {
-    # Determine whether the session is elevated and oscdimg.exe is installed
+    # Load the opt-in and requirement check shared by the live tests
+    . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOLiveTest.ps1")
+    # Determine whether the session is elevated and oscdimg.exe is installed; list what each group of tests is missing
     $script:Elevated = (New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     $script:Oscdimg = Join-Path -Path ${Env:ProgramFiles(x86)} -ChildPath "Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe"
-    $script:SkipReason = $null
-    If ($script:Elevated -eq $false) { $script:SkipReason = "the live tests need an elevated session" }
-    ElseIf ((Test-Path -LiteralPath $script:Oscdimg) -eq $false) { $script:SkipReason = "oscdimg.exe isn't installed" }
+    $script:StagingMissing = [System.Collections.Generic.List[String]]::new()
+    If ($script:Elevated -eq $false) { $script:StagingMissing.Add("an elevated session (Run as Administrator)") }
+    $script:MountMissing = [System.Collections.Generic.List[String]]::new($script:StagingMissing)
+    If ((Test-Path -LiteralPath $script:Oscdimg) -eq $false) { $script:MountMissing.Add(("the Windows ADK Deployment Tools' oscdimg.exe at " + $script:Oscdimg)) }
+    # The mount tests mount an ISO only when they were asked for and nothing they need is missing; AfterAll cleans up only then
+    $script:MountReady = ($script:OZOLiveAsked -eq $true -and $script:MountMissing.Count -eq 0)
     # Import the development OZO and OZOFiles modules, whose functions the classes call
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     # Load the script's classes from a copy without its #Requires lines, so OZOLogger needn't be installed
@@ -25,7 +30,7 @@ BeforeAll {
     Set-Content -LiteralPath $script:Existing -Value "existing"
     # The operator is the running account, as in VMReadAccess.Live.Tests.ps1
     $script:Operator = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    If ($null -eq $script:SkipReason) {
+    If ($script:MountReady -eq $true) {
         $Process = Start-Process -Wait -NoNewWindow -PassThru -FilePath $script:Oscdimg -ArgumentList ("-u2 -udfver102 -lLIVETEST """ + (Join-Path -Path $script:Lab -ChildPath "Source") + """ """ + $script:ISO + """")
         If ($Process.ExitCode -ne 0) { throw ("oscdimg failed with exit code " + $Process.ExitCode) }
     }
@@ -40,21 +45,22 @@ BeforeAll {
 
 AfterAll {
     # Remove any mount point and dismount the image, whatever the tests left
-    If ($null -eq $script:SkipReason) {
+    If ($script:MountReady -eq $true) {
         $null = & (Join-Path -Path $Env:SystemRoot -ChildPath "System32\mountvol.exe") $script:MountPoint /D 2>&1
         Dismount-DiskImage -ImagePath $script:ISO -ErrorAction SilentlyContinue | Out-Null
     }
 }
 
 Describe "Live: setup" {
-    It "loads the script's classes, so a skipped run still proves the file works" {
+    It "loads the script's classes, so even a run that wasn't asked for proves the file works" {
         [OzoISO] -as [Type] | Should -Not -BeNullOrEmpty
     }
 }
 
 Describe "Live: mounting an ISO at a folder" {
     BeforeEach {
-        If ($null -ne $script:SkipReason) { Set-ItResult -Skipped -Because $script:SkipReason }
+        # Skip unless asked for; once asked for, fail and name anything missing
+        Assert-OZOLiveRequirement -Missing $script:MountMissing
     }
     It "mounts without a drive letter at the folder, shows the ISO's files there, then removes the mount point and dismounts" {
         $ISOObject = New-LiveISO
@@ -95,7 +101,8 @@ Describe "Live: mounting an ISO at a folder" {
 
 Describe "Live: staging and links (D9)" {
     BeforeEach {
-        If ($script:Elevated -eq $false) { Set-ItResult -Skipped -Because "the live tests need an elevated session" }
+        # Skip unless asked for; once asked for, fail and name anything missing
+        Assert-OZOLiveRequirement -Missing $script:StagingMissing
     }
     It "removes only the junction, never its target or the target's files, when mountvol /D is given a junction (PaulBlart)" {
         $Target = Join-Path -Path $TestDrive -ChildPath "junction target"

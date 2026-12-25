@@ -7,7 +7,7 @@
     .GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
-    .COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
+    .COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 3 only (GPL-3.0-only).
     .TAGS Hyper-V Lab ActiveDirectory ADK AlmaLinux Debian ISO
     .LICENSEURI https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/blob/main/LICENSE
     .PROJECTURI https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs
@@ -80,7 +80,7 @@
 
     The script writes its messages through OZOLogger. It exits with 0 when every ISO it was asked to build was built, was saved from an earlier run, or was skipped because it already existed, and 1 otherwise, including when an unexpected error stops it. With -WhatIf, nothing is built. An ISO that isn't built because you used -WhatIf, or declined it at the -Confirm prompt, isn't a failure: the script says so, and it doesn't make the exit code 1.
 
-    Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
+    Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-3.0-only. This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 only. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/gpl-3.0.html for details.
 #>
 
 # Parameters

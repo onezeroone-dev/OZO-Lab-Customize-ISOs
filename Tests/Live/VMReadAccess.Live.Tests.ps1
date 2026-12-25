@@ -1,27 +1,31 @@
-# Live tests (tag HyperV): a Hyper-V VM can start from an ISO rebuilt after it was attached, when the ISO has the script's permissions (D26). They repeat the 2026-12-19 experiment with a throwaway Generation 2 VM named "OZO ISO ACL Test <8 hex>" (no disk, no network) and a tiny ISO in a new, uniquely named temp folder, and remove only that VM and that folder. They need Hyper-V and an account that can manage it (a member of Hyper-V Administrators is enough; no elevation), and skip with a reason otherwise. They never touch a lab VM or the lab folder.
+# Live tests (tag HyperV): a Hyper-V VM can start from an ISO rebuilt after it was attached, when the ISO has the script's permissions (D26). They repeat the 2026-12-19 experiment with a throwaway Generation 2 VM named "OZO ISO ACL Test <8 hex>" (no disk, no network) and a tiny ISO in a new, uniquely named temp folder, and remove only that VM and that folder. They run only when asked for, with $Env:OZO_LIVE_TESTS set to 1, and skip with that reason otherwise. Once asked for, they need Hyper-V and an account that can manage it (a member of Hyper-V Administrators is enough; no elevation), and fail, naming what is missing, without them; to leave them out of a run of the whole Tests\Live folder, add -ExcludeTagFilter HyperV. They never touch a lab VM or the lab folder.
 BeforeAll {
     # Import the development OZO and OZOFiles modules, whose functions the classes call, and the tiny-ISO helper
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
+    # Load the opt-in and requirement check shared by the live tests
+    . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOLiveTest.ps1")
     # Load the script's classes from a copy without its #Requires lines, so the session needn't be elevated
     $Text = Get-Content -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1") -Raw
     $Copy = Join-Path -Path $TestDrive -ChildPath "ozo-lab-customize-isos.ps1"
     Set-Content -LiteralPath $Copy -Value ($Text -replace '(?m)^#Requires .*\r?$', '') -Encoding Ascii
     . $Copy
-    # Control variable; no skip reason means the tests can run
-    $script:SkipReason = $null
-    # Determine if the Hyper-V PowerShell module is missing
-    If ($null -eq (Get-Module -ListAvailable -Name Hyper-V)) {
-        # Module is missing; set the skip reason
-        $script:SkipReason = "the Hyper-V PowerShell module isn't installed"
+    # Control variable; no missing requirement means the tests can run, once asked for
+    $script:Missing = $null
+    # Determine if the live tests weren't asked for; then nothing is checked or created, and each test skips
+    If ($script:OZOLiveAsked -eq $false) {
+        # Not asked for; nothing to check
+    } ElseIf ($null -eq (Get-Module -ListAvailable -Name Hyper-V)) {
+        # Module is missing; record the requirement
+        $script:Missing = "the Hyper-V PowerShell module (turn on the Hyper-V feature, with its management tools)"
     } Else {
         # Module is installed; try to get the Hyper-V host, which fails if this account can't manage Hyper-V
         Try {
             $null = Get-VMHost -ErrorAction Stop
             # Success
         } Catch {
-            # Failure; set the skip reason
-            $script:SkipReason = ("this account can't manage Hyper-V (" + $_.Exception.Message + ")")
+            # Failure; record the requirement
+            $script:Missing = ("an account that can manage Hyper-V, such as a member of Hyper-V Administrators (" + $_.Exception.Message + ")")
         }
     }
     # Set the operator to the running account, so the test keeps full control of the ISO it gives the script's permissions
@@ -30,8 +34,8 @@ BeforeAll {
     $script:Bytes = New-OZOTestISO
     $script:VMId = $null
     $script:Folder = $null
-    # Determine if the tests can run
-    If ($null -eq $script:SkipReason) {
+    # Determine if the tests were asked for and can run
+    If ($script:OZOLiveAsked -eq $true -and $null -eq $script:Missing) {
         # Tests can run; set a unique VM name
         [String] $Hex = [Guid]::NewGuid().ToString("N").Substring(0, 8)
         $script:VMName = ("OZO ISO ACL Test " + $Hex)
@@ -100,12 +104,12 @@ AfterAll {
 
 Describe "Live: a VM reads an ISO rebuilt after it was attached (D26)" -Tag "HyperV" {
     BeforeEach {
-        # Determine if there is a skip reason; skip the test with it
-        If ($null -ne $script:SkipReason) { Set-ItResult -Skipped -Because $script:SkipReason }
+        # Skip unless asked for; once asked for, fail and name anything missing
+        Assert-OZOLiveRequirement -Missing $script:Missing
     }
     AfterEach {
-        # Determine if the tests ran; turn the VM off after each one
-        If ($null -eq $script:SkipReason) { Stop-LiveVM }
+        # Determine if the tests created their VM; turn it off after each test
+        If ($null -ne $script:VMId) { Stop-LiveVM }
     }
     It "control: the VM can't start from a rebuilt ISO with 1.0.2's permissions (Access is denied, 0x80070005)" {
         # Rebuild the ISO with 1.0.2's permissions
