@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-12-25 (consultant: v1.2.0 released)
+
+- Agents: the consultant. The human approved the drafts.
+- PR #5 squash-merged as `a9dfa8845c542d5c87982e454b6923d9d6050e32`; release https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0 (tag checked: points at the merge commit). `development` rebuilt from `main` and force-pushed with lease.
+- Next: the human publishes to the Gallery; the consultant verifies the nupkg.
+
 ## 2026-12-25 (consultant: 1.2.0 pre-release reviews; decisions D30, D31)
 
 - Agents: the consultant, Commela (wording review), PaulBlart (security review). Both read only; the consultant applied the edits.

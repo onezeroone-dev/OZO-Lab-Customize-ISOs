@@ -4,7 +4,7 @@
 
 Last handoff: 2026-12-25
 
-**1.2.0 is on `development`, ready to release** (2026-12-25; the human answered 0a, D30; Commela's and PaulBlart's reviews done, wording applied). It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
+**Released: v1.2.0** (2026-12-25, PR #5, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0; **not yet on the Gallery**: the human publishes, then the consultant verifies the nupkg). Decisions D30 (single file keeps repeats) and D31 (Catch fix in 5a/5b); Commela's and PaulBlart's reviews done. It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
 the **GPL-3.0-only** switch (LICENSE, `.COPYRIGHT`, `.NOTES`, README,
 CHANGELOG; 1.1.0 and earlier keep GPL-2.0-only) with four licence tests;
 the D6p test gap closed; Live tests opted into with `OZO_LIVE_TESTS=1`
@@ -50,7 +50,7 @@ None.
    c. Optional, the human: the Hyper-V live test with the opt-in (creates
       and removes a throwaway VM; auto mode refused it for an agent):
       `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed`.
-   d. `merge-release` (tag `v1.2.0`; CHANGELOG rows aligned to 2026-12-25), the human publishes, the consultant verifies the nupkg;
+   d. Released on GitHub 2026-12-25 (PR #5). Next: the human publishes, the consultant verifies the nupkg;
       then tell the ISO Customizers work "done".
 1. **In ISO plan step 5a/5b, fix the `OzoISO` constructor's missing `Catch`** (the human, 2026-12-25, D31): `ozo-lab-customize-isos.ps1`, the `OzoISO` build block is `Try`/`Finally` with no `Catch` (unlike `OzoLinuxISO`), and `TestISOName` and `TestExistingISO` run outside any `Try`; after the fix an unexpected exception fails only that ISO, later ISOs still build, results are logged, exit 1. Add a test that fails on the old code, and a CHANGELOG row.
 2. **Step 5a itself** waits on OZO-Customize-Windows-ISOs' windows part
