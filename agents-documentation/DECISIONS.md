@@ -202,3 +202,15 @@ supersedes the old one, and note that in the old entry.
 - **Alternatives:** keep the old convention, where running a Live file by its path counted as asking (rejected: a bare `Invoke-Pester` from the repo root would pull the Live tests in unasked, and nothing could tell a skip from an unasked run); let a missing Hyper-V module skip as "a feature the machine can't have" (rejected: on a lab host it's a missing requirement; `-ExcludeTagFilter HyperV` leaves it out on purpose).
 - **Why the variable:** it's the same opt-in OZO-Lab-Implement-Prerequisites' Live set uses, so one habit covers both repos. Developer-facing only; the script's behaviour for operators is unchanged.
 - **Revisit if:** the human prefers path-as-opt-in, or the slimmed script's Live tests move to the two ISO tools.
+
+## D30: A single key file keeps its repeats (2026-12-25, the human)
+
+- **Decision:** with several `-PublicKeyPath` files, each different key is added once (repeats inside a file included); a single file is used as it is, repeats included, as in 1.1.0.
+- **Alternatives:** always de-duplicate (rejected: changes 1.1.0's single-file behaviour, and a repeated line in `authorized_keys` does no harm; PaulBlart, 2026-12-25: a missed duplicate is only a harmless repeated line).
+- **Revisit if:** the slimmed script hands key handling to OZO-Customize-Linux-ISOs (5b).
+
+## D31: The Windows build gets a Catch (2026-12-25, the human; found by Pshelly)
+
+- **Decision:** fix the `OzoISO` constructor's build block (`ozo-lab-customize-isos.ps1`, `Try`/`Finally` with no `Catch`, unlike `OzoLinuxISO`) so an unexpected exception in one Windows build is logged as that ISO's failure and the later ISOs still build; exit 1 as before. `TestISOName` and `TestExistingISO`, which run outside any `Try`, are covered too.
+- **When:** in ISO plan step 5a/5b, not in 1.2.0 (1.2.0 was audited green and sound as it is; the fix changes behaviour on a failure path and needs its own test, which the characterization file doesn't pin either way). Record it in the CHANGELOG then.
+- **Revisit if:** 5a removes the constructor's build block altogether; then the same guarantee goes to whatever calls OZO-Customize-Windows-ISOs.

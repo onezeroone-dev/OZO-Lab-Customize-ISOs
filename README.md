@@ -103,7 +103,7 @@ This command builds only the two Linux ISOs, and adds your SSH public key to the
 
 ### Example 5: Build the Linux ISOs with keys from two files
 ```powershell
-ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\agents.pub"
+ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\colleague.pub"
 ```
 
 This command builds only the two Linux ISOs, and adds the keys from both files to them.
@@ -143,11 +143,11 @@ For each Linux ISO, the script:
 This needs no other tool. A VM that starts from the ISO shows a menu with one entry, and installs after 60 seconds, or at once if you press Enter. The VM must use UEFI, as Hyper-V's Generation 2 VMs do.
 
 ### Add an SSH key to the Linux ISOs
-With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key for `root`. Whoever holds any of the private keys controls every VM built from those ISOs, so don't hand them out.
+With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept the SSH keys you give for `root`. Whoever holds any of the private keys controls every VM built from those ISOs, so don't hand them out.
 
 - Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept: every key gets the comment `ozo-lab-operator`.
-- To add keys from several files, such as yours and a colleague's, separate the paths with commas (version 1.2.0 and later). All the files together can hold up to 10 different keys; a key that is in more than one file, or a path given twice, is added once. The script logs each file with its keys' fingerprints. `powershell.exe -File` and `pwsh -File` pass `a.pub,b.pub` as one path, so start the script with `-Command` to give several.
-- If any file can't be used, the script builds nothing, not even the Windows ISOs, names that file and exits with `1`.
+- To add keys from several files, such as yours and a colleague's, separate the paths with commas (version 1.2.0 and later). All the files together can hold up to 10 different keys. With several files, each different key is added once, even if it's repeated in a file, is in more than one file, or its path is given twice. A single file is used as it is, repeats included, as in earlier versions. The script logs each file with its keys' fingerprints, which tell the keys apart, since they all share one comment; check a colleague's fingerprint with them before you add their file. `powershell.exe -File` and `pwsh -File` pass `a.pub,b.pub` as one path, so start the script with `-Command` to give several.
+- If any file can't be used, or the files together hold more than 10 different keys, the script builds nothing, not even the Windows ISOs, says why and exits with `1`.
 - If a Linux ISO already exists, the script doesn't build it, names the file to delete and exits with `1`.
 - Once the install has added your key, it locks root's password, so nobody can use the published one. Sign in with `ssh root@<address>` straight away; nothing asks for a password. The VM's console refuses every password until you run `passwd` over SSH and choose one.
 - To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again.
@@ -196,7 +196,7 @@ The script writes its messages through OZOLogger, and ends with one of these exi
 |Exit code|Meaning|
 |---------|-------|
 |`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, nothing is built. An ISO that isn't built because you used `-WhatIf`, or declined it at the `-Confirm` prompt, isn't a failure: the script says so, and it doesn't make the exit code `1`.|
-|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used; File Explorer runs as more than one account; the *Downloads* folder of the account signed in to the desktop is a junction or symbolic link, or can't be checked for one; an unexpected error stopped the script.|
+|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or a file given with `-PublicKeyPath` couldn't be used, or the files together hold more than 10 different keys; File Explorer runs as more than one account; the *Downloads* folder of the account signed in to the desktop is a junction or symbolic link, or can't be checked for one; an unexpected error stopped the script.|
 
 Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`.
 
@@ -237,7 +237,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests
 
 The test script exits with `0` only when the whole run passed. Otherwise it exits with the number of failed tests, test files and setup blocks (at least `1`), so a test file that fails to load also fails the run. It writes a warning for each skipped test; skipped tests don't change the exit code. In an elevated session, it refuses to run and exits with `1`. Add `-Output Detailed` to list every test. To install Pester, run `Install-Module -Name Pester -Scope CurrentUser -Force -SkipPublisherCheck`; `-Force` installs it beside the Pester 3.4.0 that ships with Windows.
 
-The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them, by setting the environment variable `OZO_LIVE_TESTS` to `1`. Without it, each live test is skipped and says how to ask for it. Once you've asked, a test whose requirements this computer doesn't meet fails and names what's missing, so a live run can't look fine without having tested anything. They never touch the lab folder.
+The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them, by setting the environment variable `OZO_LIVE_TESTS` to `1`. Without it, each live test is skipped and says how to ask for it. Once you've asked, a test whose requirements this computer doesn't meet fails and names what's missing, so a live run can't look fine without having tested anything. The live tests never touch the lab folder. OZO-Lab-Implement-Prerequisites' live tests use the same variable, so set it in the session where you run them, not permanently, and remove it afterwards with `Remove-Item -Path Env:OZO_LIVE_TESTS`.
 
 The mount tests mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. The staging tests check the staging folder's permissions and that copying a build folder doesn't follow a junction. All of them need an elevated session, and the mount tests also need the ADK.
 

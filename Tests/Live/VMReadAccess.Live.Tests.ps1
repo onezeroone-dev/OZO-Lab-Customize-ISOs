@@ -12,9 +12,10 @@ BeforeAll {
     . $Copy
     # Control variable; no missing requirement means the tests can run, once asked for
     $script:Missing = $null
-    # Determine if the live tests weren't asked for; then nothing is checked or created, and each test skips
+    # Determine if the live tests weren't asked for
     If ($script:OZOLiveAsked -eq $false) {
-        # Not asked for; nothing to check
+        # Live tests weren't asked for; check and create nothing, so each test skips
+    # ElseIf determine if the Hyper-V PowerShell module is missing
     } ElseIf ($null -eq (Get-Module -ListAvailable -Name Hyper-V)) {
         # Module is missing; record the requirement
         $script:Missing = "the Hyper-V PowerShell module (turn on the Hyper-V feature, with its management tools)"

@@ -6,8 +6,10 @@ BeforeAll {
     $script:Elevated = (New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     $script:Oscdimg = Join-Path -Path ${Env:ProgramFiles(x86)} -ChildPath "Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe"
     $script:StagingMissing = [System.Collections.Generic.List[String]]::new()
+    # Determine if the session isn't elevated; every test needs it
     If ($script:Elevated -eq $false) { $script:StagingMissing.Add("an elevated session (Run as Administrator)") }
     $script:MountMissing = [System.Collections.Generic.List[String]]::new($script:StagingMissing)
+    # Determine if oscdimg.exe is missing; the mount tests need it
     If ((Test-Path -LiteralPath $script:Oscdimg) -eq $false) { $script:MountMissing.Add(("the Windows ADK Deployment Tools' oscdimg.exe at " + $script:Oscdimg)) }
     # The mount tests mount an ISO only when they were asked for and nothing they need is missing; AfterAll cleans up only then
     $script:MountReady = ($script:OZOLiveAsked -eq $true -and $script:MountMissing.Count -eq 0)

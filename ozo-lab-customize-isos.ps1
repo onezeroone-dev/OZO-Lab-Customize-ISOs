@@ -34,7 +34,7 @@
     .PARAMETER Linux
     Builds the AlmaLinux and Debian ISOs for the Linux lab. With neither -AD nor -Linux, or with both, the script builds all four ISOs.
     .PARAMETER PublicKeyPath
-    Specifies the full path of an SSH public key file, on this computer, to add to the Linux ISOs, or several paths separated by commas, such as your own key file and a colleague's. The VMs installed from them then accept those keys for root, so whoever holds any of the private keys controls every one of them; don't hand those ISOs out. A file can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better), and all the files together can hold up to 10 different keys; a key in more than one of the files is added once. Their comments aren't kept: every key gets the same comment, ozo-lab-operator. If any file can't be used, no ISO is built, the script names that file, and the exit code is 1. If a Linux ISO already exists, it isn't built, and the script names the file to delete. To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again. With -AD only, this parameter is ignored, and the script says so.
+    Specifies the full path of an SSH public key file, on this computer, to add to the Linux ISOs, or several paths separated by commas, such as your own key file and a colleague's. The VMs installed from them then accept those keys for root, so whoever holds any of the private keys controls every one of them; don't hand those ISOs out. A file can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better), and all the files together can hold up to 10 different keys; with several files, each different key is added once, and a single file is used as it is, repeats included. Their comments aren't kept: every key gets the same comment, ozo-lab-operator. If any file can't be used, or the files together hold more than 10 different keys, no ISO is built, the script says why, and the exit code is 1. powershell.exe -File and pwsh -File pass a,b as one path, so start the script with -Command to give several. If a Linux ISO already exists, it isn't built, and the script names the file to delete. To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again. With -AD only, this parameter is ignored, and the script says so.
     .PARAMETER WhatIf
     Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.
     .PARAMETER Confirm
@@ -52,7 +52,7 @@
     ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub"
     Builds only the two Linux ISOs, and adds your SSH public key to them.
     .EXAMPLE
-    ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\agents.pub"
+    ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\colleague.pub"
     Builds only the two Linux ISOs, and adds the keys from both files to them.
     .EXAMPLE
     ozo-lab-customize-isos -WhatIf
@@ -88,7 +88,7 @@
     [Parameter(Mandatory=$false,HelpMessage="Specifies the lab folder that ozo-lab-implement-prerequisites -Customization creates.")][Alias("OZOLabDir","OZOADLabDir")][String]$LabPath = (Join-Path -Path $Env:SystemDrive -ChildPath "ozo-lab"),
     [Parameter(Mandatory=$false,HelpMessage="Builds the two Windows ISOs for the Active Directory lab.")][Switch]$AD,
     [Parameter(Mandatory=$false,HelpMessage="Builds the AlmaLinux and Debian ISOs for the Linux lab.")][Switch]$Linux,
-    [Parameter(Mandatory=$false,HelpMessage="Specifies the full path of one or more SSH public key files to add to the Linux ISOs.")][String[]]$PublicKeyPath
+    [Parameter(Mandatory=$false,HelpMessage="Specifies the full path of an SSH public key file to add to the Linux ISOs, or several paths separated by commas.")][String[]]$PublicKeyPath
 )
 
 # CLASSES
@@ -120,14 +120,16 @@ Class Main {
         # Determine if public key files were given and Linux ISOs are to be built; read each once, before any ISO is started, so none can be changed after it was checked
         [OzoPublicKey] $PublicKey = $null
         If ($BuildLinux -eq $true -And $KeyBound -eq $true) {
-            # Public key files were given; set their paths; @() makes one path an array
+            # Public key files were given; set their paths, as an array even for one
             [String[]] $KeyPaths = @($PublicKeyPath)
             # Determine if no path at all was given, as from an empty list; count it as one empty path, which is refused as an empty path always was
             If ($KeyPaths.Count -eq 0) { $KeyPaths = @("") }
+            # Create lists for the resolved paths and each file's keys
             [System.Collections.Generic.List[String]] $FullPaths = @()
             [System.Collections.Generic.List[Object]] $Keys = @()
             # Set the name that a refusal gives; it changes as each file is resolved
             [String] $KeyName = ""
+            # Try to resolve, read and check each key file, then merge their keys
             Try {
                 # Iterate over the paths; resolve, read and check each in turn, so the first that fails is the one named
                 For ([Int32] $Index = 0; $Index -lt $KeyPaths.Count; $Index++) {
@@ -135,8 +137,10 @@ Class Main {
                     $KeyName = "The public key file given with -PublicKeyPath"
                     # Determine if several paths were given; name the file by its place among them
                     If ($KeyPaths.Count -gt 1) { $KeyName = "Public key file " + ($Index + 1) + " of " + $KeyPaths.Count + " given with -PublicKeyPath" }
+                    # Resolve the path; name the file by it from here on
                     [String] $KeyPath = [Main]::ResolveKeyPath($KeyPaths[$Index],$Cmdlet)
                     $KeyName = "The public key file " + $KeyPath
+                    # Read and check the file; keep its keys and path for the merge and the log
                     $Keys.Add([OzoPublicKey]::new([Main]::ReadKeyFile($KeyPath)))
                     $FullPaths.Add($KeyPath)
                 }
@@ -1833,8 +1837,9 @@ Class OzoPublicKey {
     }
     # METHODS: Constructor method for several key files
     OzoPublicKey([OzoPublicKey[]]$Keys) {
-        # Iterate over the key files' keys, each already checked; keep each key once, because a line holds only its type, its data in base64's one standard form and the same comment, so two lines are equal exactly when their keys are; each file's warnings stay with that file
+        # Iterate over the key files, each already checked; keep each key once, and leave each file's warnings with that file
         ForEach ($Key in $Keys) {
+            # Iterate over this file's keys; equal lines are equal keys, since each holds only the type, standard base64 and the same comment
             For ([Int32] $Index = 0; $Index -lt $Key.Lines.Count; $Index++) {
                 # Determine if the key isn't already in the set
                 If ($this.Lines.Contains($Key.Lines[$Index]) -eq $false) {
@@ -1844,8 +1849,9 @@ Class OzoPublicKey {
                 }
             }
         }
-        # Determine if there are no keys, or more than one file may hold
+        # Determine if there are no keys
         If ($this.Lines.Count -eq 0) { [OzoPublicKey]::Refuse("they have no public key in them") }
+        # Determine if there are more than the 10 keys allowed
         If ($this.Lines.Count -gt 10) { [OzoPublicKey]::Refuse(("together they have " + $this.Lines.Count + " different keys, more than the 10 allowed")) }
     }
     # METHODS: Merge static method

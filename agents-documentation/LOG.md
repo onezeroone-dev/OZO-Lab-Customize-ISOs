@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-25 (consultant: 1.2.0 pre-release reviews; decisions D30, D31)
+
+- Agents: the consultant, Commela (wording review), PaulBlart (security review). Both read only; the consultant applied the edits.
+- The human: 0a, keep a single file's repeats (D30); 0b, both reviews; step 1, fix the `OzoISO` missing `Catch` in 5a/5b (D31).
+- PaulBlart: OK to release. I-1 (Informational) several keys give root on every VM, shared comment; attribution survives through logged fingerprints. I-2 (Informational) `OZO_LIVE_TESTS` is shared with Implement-Prerequisites; set per session. No injection path (each key line is rebuilt; `command=`/`from=` refused; NUL refused); probe in scratch, 11 cases. Both notes now in the README.
+- Commela: must-fix CHANGELOG date (aligned to 2026-12-25); should: exit-code table and key bullets name the 10-key refusal, D30 rule stated in help, README and CHANGELOG, `HelpMessage` wording, `-File` caveat in help, comments in the merge code, Live test house-style comments, `OZOLiveTest.ps1` failure message ("can't run without:"), private Orchestrator paths removed from public test headers. Applied, except the runtime message nits at `:770` and `:1243` (deferred to 5a/5b). Her "For Lawra" relicensing question: the human is the sole copyright holder and chose GPL-3.0-only (2026-12-19); the "directed and reviewed" credit dates from 1.0.0 and is true; left as is.
+- Consultant's run after the edits: 495 passed, 2 skipped, exit 0 on pwsh 7.6.11 and 5.1; PSSA 0. Edits were comments, help, docs and a test-only message; no logic change, so Contesta's audit stands.
+
 ## 2026-12-25 (consultant: 1.2.0 release prep and plan step 5a, overnight; Contesta green and sound)
 
 - Agents: the consultant, Pshelly (three jobs: GPL switch, D6p, live opt-in; characterization tests; Contesta's findings; entries below), Contesta (audit, two rounds).

@@ -4,8 +4,7 @@
 
 Last handoff: 2026-12-25
 
-**1.2.0 is on `development`, ready to release once the human answers step 0a**
-(2026-12-25). It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
+**1.2.0 is on `development`, ready to release** (2026-12-25; the human answered 0a, D30; Commela's and PaulBlart's reviews done, wording applied). It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
 the **GPL-3.0-only** switch (LICENSE, `.COPYRIGHT`, `.NOTES`, README,
 CHANGELOG; 1.1.0 and earlier keep GPL-2.0-only) with four licence tests;
 the D6p test gap closed; Live tests opted into with `OZO_LIVE_TESTS=1`
@@ -41,34 +40,19 @@ also `-NonInteractive`; PSSA 0. Green and sound.
 
 ## Blocker
 
-None. Step 0a needs the human's answer before the release.
+None.
 
 ## Next steps
 
 0. **Release 1.2.0**, in order:
-   a. **Ask the human** about Pshelly's choice: duplicates are dropped only
-      when several files are given, so a single file that repeats a key
-      keeps the repeat (as 1.1.0 did). Fine, or always de-duplicate? If
-      always: Pshelly changes it and Contesta re-runs.
-   b. Suggest Commela (new help, README key section, error strings, the
-      live-test opt-in wording, the characterization file's header) and
-      PaulBlart (several people's keys give root on every VM; all keys
-      share the comment `ozo-lab-operator`; Pshelly rates it
-      Informational/Low). The human decides.
+   a. Done 2026-12-25: the human keeps a single file's repeats (D30).
+   b. Done 2026-12-25: PaulBlart, OK to release (two Informational notes, documented in the README); Commela, wording applied (comments, help, README, CHANGELOG date, test comments). The runtime message nits at `:770` and `:1243` ("the key" singular) wait for 5a/5b (H10 allows it).
    c. Optional, the human: the Hyper-V live test with the opt-in (creates
       and removes a throwaway VM; auto mode refused it for an agent):
       `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed`.
-   d. `merge-release` (tag `v1.2.0`; align the CHANGELOG's two 1.2.0 row
-      dates), the human publishes, the consultant verifies the nupkg;
+   d. `merge-release` (tag `v1.2.0`; CHANGELOG rows aligned to 2026-12-25), the human publishes, the consultant verifies the nupkg;
       then tell the ISO Customizers work "done".
-1. **Before or during ISO plan step 5a, the human decides** (Pshelly found
-   it, reported only): `ozo-lab-customize-isos.ps1:898-938`, the `OzoISO`
-   constructor's build block is `Try`/`Finally` with no `Catch` (unlike
-   `OzoLinuxISO`, `:1268`), so an unexpected exception in a Windows build
-   step stops the run: later ISOs aren't built, no results are logged,
-   exit 1. `TestISOName` and `TestExistingISO` also run outside any `Try`.
-   Fixing it changes behaviour (later ISOs would still build). The
-   characterization tests don't pin it either way.
+1. **In ISO plan step 5a/5b, fix the `OzoISO` constructor's missing `Catch`** (the human, 2026-12-25, D31): `ozo-lab-customize-isos.ps1`, the `OzoISO` build block is `Try`/`Finally` with no `Catch` (unlike `OzoLinuxISO`), and `TestISOName` and `TestExistingISO` run outside any `Try`; after the fix an unexpected exception fails only that ISO, later ISOs still build, results are logged, exit 1. Add a test that fails on the old code, and a CHANGELOG row.
 2. **Step 5a itself** waits on OZO-Customize-Windows-ISOs' windows part
    (global project STATUS, ISO customizers). The characterization file's
    "Build inputs" tests pin `WIM\<edition>\install.wim` and index 1/2: if
@@ -103,8 +87,6 @@ Older items below are optional; ask the human which, if any.
 
 ## Open questions
 
-- Step 0a (de-duplicating a single key file) and step 1 (the `OzoISO`
-  missing `Catch`), both for the human.
 - Out of scope, wording only: with no lab folder at all, each Linux ISO's
   Error says `Builds\AlmaLinux does not exist, because the lab folder is
   from an earlier version of the lab`, misleading when the folder simply
