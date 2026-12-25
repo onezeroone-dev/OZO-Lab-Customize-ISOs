@@ -1,19 +1,23 @@
 # Status: resume here
 
-**ISO customizers plan approved (the human, 2026-12-22):** This repo keeps its name, parameters, output and exit codes, but is slimmed to call OZO-Customize-Windows-ISOs and the new public OZO-Customize-Linux-ISOs (step 5: characterization tests on 1.1.0 first). Unchanged means exit codes, file names and locations, ACLs and message levels; wording may change (H10). Its PowerShell Linux ISO patcher is retired once rebuilt ISOs pass the same live Hyper-V Gen2 installs (H1). The Linux engine always runs unelevated in WSL; the elevated lab starts it as the desktop user (H3). Plan: `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md` ("The human's answers" and "Revised order of work"); progress in `claude/global-projects/ozo-systems-automation/STATUS.md`, step 5. This repo's own next steps below wait on that plan.
+**ISO customizers plan approved (the human, 2026-12-22):** This repo keeps its name, parameters, output and exit codes, but is slimmed to call OZO-Customize-Windows-ISOs and the new public OZO-Customize-Linux-ISOs (step 5a's characterization tests are done, 2026-12-25). Unchanged means exit codes, file names and locations, ACLs and message levels; wording may change (H10). Its PowerShell Linux ISO patcher is retired once rebuilt ISOs pass the same live Hyper-V Gen2 installs (H1). The Linux engine always runs unelevated in WSL; the elevated lab starts it as the desktop user (H3). Plan: `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md` ("The human's answers" and "Revised order of work"); progress in `claude/global-projects/ozo-systems-automation/STATUS.md`, step 5. This repo's own next steps below wait on that plan.
 
-Last handoff: 2026-12-24
+Last handoff: 2026-12-25
 
-**1.2.0 is on `development`, not released (2026-12-24):** `-PublicKeyPath`
-takes one or more key files (the human asked, to add their own key beside
-the agents'). Pshelly wrote it (D28; LOG.md 2026-12-24): one path is
-byte-identical to 1.1.0; each file gets 1.1.0's refusals and any failure
-builds nothing; several files are merged, duplicates dropped, at most 10
-keys in total; every key's comment is `ozo-lab-operator`. Unit suite 423
-passed, 2 skipped (RQ3), on pwsh 7.6.11 and 5.1; PSSA 0; 17 of the 18 new
-tests fail on the old code (the single-file guard passes on both, by
-design). **Not yet audited by Contesta.** The ISO Customizers session was
-told (its engine and build contract take over key checking later).
+**1.2.0 is on `development`, ready to release once the human answers step 0a**
+(2026-12-25). It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
+the **GPL-3.0-only** switch (LICENSE, `.COPYRIGHT`, `.NOTES`, README,
+CHANGELOG; 1.1.0 and earlier keep GPL-2.0-only) with four licence tests;
+the D6p test gap closed; Live tests opted into with `OZO_LIVE_TESTS=1`
+and failing, naming the requirement, when one is missing (D29); and
+**`Tests/Unit/Characterization.Tests.ps1`** (69 tests, ISO plan step 5a):
+the outward contract (exit codes, ISO names and locations, ACLs, D6, D7,
+D15, D16, D17, message levels and order, pipeline output) pinned at the
+script's boundary; its header names the five sites 5a/5b may re-point.
+It also passes on 1.1.0 except the two array-key cases. **Contesta:
+green and sound** for 1.2.0, and the characterization file fit for 5a
+(2026-12-25, two rounds; mutants in LOG.md). The script itself is
+unchanged since 2026-12-24.
 
 `ozo-lab-customize-isos.ps1` builds the two Windows ISOs and the AlmaLinux and
 Debian ones for OZO Lab (global project:
@@ -30,56 +34,62 @@ carry `(A;;FR;;;S-1-5-83-0)`. The
 [plan](plans/ozo-lab-customize-isos-vm-read-access-plan-1.md) is complete.
 
 **Tests:** `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
-equivalent (commands in [KNOWLEDGE.md](KNOWLEDGE.md)). Last official run:
-Contesta, 2026-12-19, 405 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and
-5.1; PSSA 0; HyperV Live 2/2 on both. Green and sound.
+equivalent (commands in [KNOWLEDGE.md](KNOWLEDGE.md)); Live tests need
+`$Env:OZO_LIVE_TESTS = "1"` (README). Last official run: Contesta,
+2026-12-25, 495 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and 5.1, both
+also `-NonInteractive`; PSSA 0. Green and sound.
 
 ## Blocker
 
-None.
+None. Step 0a needs the human's answer before the release.
 
 ## Next steps
 
 0. **Release 1.2.0**, in order:
    a. **Ask the human** about Pshelly's choice: duplicates are dropped only
       when several files are given, so a single file that repeats a key
-      keeps the repeat (as 1.1.0 did). Fine, or always de-duplicate?
-   b. Contesta audits the suite (commands in KNOWLEDGE.md).
-   c. Suggest Commela (new help, README key section, error strings) and
-      PaulBlart (several people's keys give root on every VM; all keys share
-      the comment `ozo-lab-operator`, so revoking one by name inside a VM is
-      harder; Pshelly rates it Informational/Low). The human decides.
-   d. **GPL-3.0-only switch** at this release (still GPL-2.0-only): LICENSE
-      (copy OZOFiles' committed LICENSE), `.COPYRIGHT`, `.NOTES`, README,
-      and any tests asserting them; model: OZO-Lab-Implement-Prerequisites
-      1.0.4 and OZO-GitHub-Backup.
-   e. `merge-release` (tag `v1.2.0`), the human publishes, the consultant
-      verifies the nupkg; then tell the ISO Customizers session "done".
+      keeps the repeat (as 1.1.0 did). Fine, or always de-duplicate? If
+      always: Pshelly changes it and Contesta re-runs.
+   b. Suggest Commela (new help, README key section, error strings, the
+      live-test opt-in wording, the characterization file's header) and
+      PaulBlart (several people's keys give root on every VM; all keys
+      share the comment `ozo-lab-operator`; Pshelly rates it
+      Informational/Low). The human decides.
+   c. Optional, the human: the Hyper-V live test with the opt-in (creates
+      and removes a throwaway VM; auto mode refused it for an agent):
+      `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed`.
+   d. `merge-release` (tag `v1.2.0`; align the CHANGELOG's two 1.2.0 row
+      dates), the human publishes, the consultant verifies the nupkg;
+      then tell the ISO Customizers work "done".
+1. **Before or during ISO plan step 5a, the human decides** (Pshelly found
+   it, reported only): `ozo-lab-customize-isos.ps1:898-938`, the `OzoISO`
+   constructor's build block is `Try`/`Finally` with no `Catch` (unlike
+   `OzoLinuxISO`, `:1268`), so an unexpected exception in a Windows build
+   step stops the run: later ISOs aren't built, no results are logged,
+   exit 1. `TestISOName` and `TestExistingISO` also run outside any `Try`.
+   Fixing it changes behaviour (later ISOs would still build). The
+   characterization tests don't pin it either way.
+2. **Step 5a itself** waits on OZO-Customize-Windows-ISOs' windows part
+   (global project STATUS, ISO customizers). The characterization file's
+   "Build inputs" tests pin `WIM\<edition>\install.wim` and index 1/2: if
+   the Windows tool keeps the WIM elsewhere, that's for the human, not a
+   test to delete. Counts in `Assert-CharResult` go beyond H10; a
+   count-only change is the consultant's call.
 
 Older items below are optional; ask the human which, if any.
 
-1. **Optional, minor, Pshelly:** Contesta's surviving mutant D6p: the D6/D7
-   test's `Set-Acl` mocks key on `-LiteralPath`, so a `-Path` call is missed
-   (the script uses `-LiteralPath` throughout). Fix in [LOG.md](LOG.md)
-   (2026-12-19 Contesta entry). Then Contesta re-runs.
-2. **Elevated Live set**, only when the human opens an elevated session:
-   `Invoke-Pester -Path .\Tests\Live -Output Detailed` (it also creates the
+3. **Elevated Live set**, only when the human opens an elevated session:
+   `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Path .\Tests\Live -Output Detailed` (it also creates the
    HyperV test's throwaway VM). MountFolder's fixed constructor call is
    verified only unelevated.
-3. **Optional, Lawra:** a look at the new `SECURITY.md` sentence on what the
+4. **Optional, Lawra:** a look at the new `SECURITY.md` sentence on what the
    ISOs contain (Commela's suggestion; the consultant judged it unneeded).
-4. When the pinned ISOs next change, add tests for mutants P11 and P12
+5. When the pinned ISOs next change, add tests for mutants P11 and P12
    ([LOG.md](LOG.md)).
-5. **Linny** builds both hands-off plans (`plans/`).
-6. **`TestEntry`'s comment** (in `OzoISOBase`): left as it is until an
+6. **Linny** builds both hands-off plans (`plans/`).
+7. **`TestEntry`'s comment** (in `OzoISOBase`): left as it is until an
    elevated check of what `Test-Path` does with a mount point whose image is
    gone.
-7. **Live tests skip when a requirement is missing** (no elevation, no
-   `oscdimg.exe`, no Hyper-V access), so a live run can look fine having
-   tested nothing. Make them fail and name the requirement instead: rule 3
-   in `~/Git/Orchestrator/claude/knowledge/automated-testing.md` (the human,
-   2026-12-20). Pshelly; then update the comment at the top of
-   `MountFolder.Live.Tests.ps1`.
 
 ## Done but unverified
 
@@ -93,4 +103,9 @@ Older items below are optional; ask the human which, if any.
 
 ## Open questions
 
-None.
+- Step 0a (de-duplicating a single key file) and step 1 (the `OzoISO`
+  missing `Catch`), both for the human.
+- Out of scope, wording only: with no lab folder at all, each Linux ISO's
+  Error says `Builds\AlmaLinux does not exist, because the lab folder is
+  from an earlier version of the lab`, misleading when the folder simply
+  doesn't exist. Fix in 5a/5b if the wording is touched (H10 allows it).

@@ -195,3 +195,10 @@ supersedes the old one, and note that in the old entry.
 - **Comments:** unchanged; every key gets `ozo-lab-operator` (now said in the help and README).
 - **Not done:** splitting a single argument on commas. `-File` passes `a,b` as one string (`powershell-pitfalls.md`), but a comma is legal in a Windows path, so splitting could break an existing call; the README says to use `-Command` for several.
 - **Revisit if:** keys need per-key comments (for revocation by name), or the limit of 10 proves too small.
+
+## D29: Live tests are opted into with OZO_LIVE_TESTS, and fail once asked for (2026-12-25, consultant; Pshelly)
+
+- **Decision:** the Live tests run only when `$Env:OZO_LIVE_TESTS` is `1`. Without it every Live test skips with a reason; with it, a missing requirement (elevation, `oscdimg.exe`, the Hyper-V module or the right to manage Hyper-V) fails and names the requirement (`Tests/Support/OZOLiveTest.ps1`, `Assert-OZOLiveRequirement`). Follows the human's rule 3 in `~/Git/Orchestrator/claude/knowledge/automated-testing.md` (2026-12-20).
+- **Alternatives:** keep the old convention, where running a Live file by its path counted as asking (rejected: a bare `Invoke-Pester` from the repo root would pull the Live tests in unasked, and nothing could tell a skip from an unasked run); let a missing Hyper-V module skip as "a feature the machine can't have" (rejected: on a lab host it's a missing requirement; `-ExcludeTagFilter HyperV` leaves it out on purpose).
+- **Why the variable:** it's the same opt-in OZO-Lab-Implement-Prerequisites' Live set uses, so one habit covers both repos. Developer-facing only; the script's behaviour for operators is unchanged.
+- **Revisit if:** the human prefers path-as-opt-in, or the slimmed script's Live tests move to the two ISO tools.

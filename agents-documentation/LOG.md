@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-12-25 (consultant: 1.2.0 release prep and plan step 5a, overnight; Contesta green and sound)
+
+- Agents: the consultant, Pshelly (three jobs: GPL switch, D6p, live opt-in; characterization tests; Contesta's findings; entries below), Contesta (audit, two rounds).
+- Contesta round 1 at the characterization commit: 490 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and 5.1, both also `-NonInteractive`; PSSA 0; Live folder unasked 1 passed 7 skipped; MountFolder asked, unelevated: 5 failed naming elevation (rule 3 holds). The characterization file passes on the v1.1.0 script 62/64 (only the two array-key cases fail). D28 sound; licence tests sound; live opt-in sound. Mutants (scratch, fresh pwsh, file alone): K1 ACL without BA, K2 results loop reversed, K3 ISO warnings after the result, K5 RemoveStaging does nothing, K6 D6 skip without unblock, K11 process start at Warning, K15 client index 2, K16 Linux ISOs secured for the running account, K17 Linux ISOs to the running account's Downloads, K21 Linux -WhatIf/declined at Warning: killed. **Survived the file:** K7 prefers ozo-ad-lab when both exist, K8 `OZOADLabDir` alias dropped, K10 key-file line at Warning, K19 operator Downloads line at Warning (all killed by the full suite, K19 only incidentally); **K9** exit code written to the pipeline and **K20** ozo-ad-lab line at Warning **survived the whole suite**. K22 (D6p again) killed by 3 tests. Findings F1 (fragile before 5a: internal-call assertions outside the re-point zones), F2 (pipeline output unpinned), F3 (levels only on some paths), F4 (missing-lab-folder levels), N1, N2; all for Pshelly, none blocking 1.2.0.
+- Contesta round 2 after Pshelly's fixes: 495 passed, 2 skipped, exit 0 on all four commands; PSSA 0; script hash unchanged. Mutants: K5, K6, K9, K10, K16, K19, K20, new K23 (`TestExistingISO` always false: 11 failed via the build record), new K24 (`Write-Output` in the catch path: killed by the Stray check), test-side probe T1 (staging fake's Start record deleted: 3 failed): all killed. Verdict: 1.2.0 green and sound; the characterization file fit for 5a; no open findings. Mutants on pwsh 7 only.
+- The consultant added the README clause on OZO-Lab enabling two LinuxClasses tests, and recorded D29 (live-test opt-in).
+
 ## 2026-12-25 (characterization tests: Contesta's audit findings)
 
 Agents: Pshelly (fix), for the consultant; findings from Contesta's audit of `Characterization.Tests.ps1`.
