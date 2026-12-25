@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-25 (plan step 5a: characterization tests)
+
+Agents: Pshelly (build), for the consultant.
+- New `Tests/Unit/Characterization.Tests.ps1`, 64 tests: the outward contract of 1.2.0 (exit codes, ISO names and folders, permissions, D6/D7/D15/D16/D17, message levels, counts and order; never wording), at the script's boundary with every external mocked; what it pins and what 5a/5b may change in it are in its header and KNOWLEDGE.md. README "Running the tests" has one sentence on it. The script is unchanged.
+- Mutants (scratch copy in `%TEMP%`, removed; fresh pwsh per mutant; this file only): **25 of 25 killed**: failure exits 0; a Windows and a Linux ISO renamed; `S-1-5-83-0` dropped; list not protected; capability SID typo; BUILTIN\Users added; `Set-Acl -Path`; result Error to Warning; process end at Warning; ISO warnings dropped; lab warning at Information; -AD key warning dropped; D17 inverted (folder skipped); D6 not skipped; D7 skipped anyway; D15 kept ISO ignored; keyed existing ISO skipped; -WhatIf result at Warning; declined sets exit 1; staging not admin-only; server index 1; two desktop accounts exit 0; operator Downloads ignored; caller exit code 0. Runner slips (a comma binding tighter than `+`; `-File` passing a list as one string) first left 7 unapplied; re-run, all killed.
+- Results: unit 490 passed, 2 skipped (RQ3, by design), exit 0 on pwsh 7.6.11 and Windows PowerShell 5.1 (documented commands); the new file alone 64/64 on both; PSSA 0 (two findings in the new file fixed first); changed files CRLF, no control characters.
+- Not committed (the consultant commits). No elevated or live run.
+
 ## 2026-12-25 (1.2.0 release prep: GPL-3.0-only, D6p, live tests fail once asked for)
 
 Agents: Pshelly (build), for the consultant.
