@@ -4,7 +4,7 @@
 
 - Agents: the consultant. The human approved the drafts.
 - PR #5 squash-merged as `a9dfa8845c542d5c87982e454b6923d9d6050e32`; release https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0 (tag checked: points at the merge commit). `development` rebuilt from `main` and force-pushed with lease.
-- Next: the human publishes to the Gallery; the consultant verifies the nupkg.
+- The human published to the PowerShell Gallery. The consultant's nupkg check passed: id `ozo-lab-customize-isos`, version 1.2.0; dependencies OZO 1.10.0, OZOFiles 1.3.0, OZOLogger 1.2.1 = `#Requires`; signature Valid, thumbprint 19427FB7..., timestamped; script = `git -c core.autocrlf=false archive v1.2.0` + CRLF + signature block. The ISO customizers work (OZO Systems Automation STATUS, step 5) is told.
 
 ## 2026-12-25 (consultant: 1.2.0 pre-release reviews; decisions D30, D31)
 
