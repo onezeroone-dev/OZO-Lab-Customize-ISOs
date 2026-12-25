@@ -1,5 +1,86 @@
 # Session log
 
+## 2026-12-25 (consultant: 1.2.0 pre-release reviews; decisions D30, D31)
+
+- Agents: the consultant, Commela (wording review), PaulBlart (security review). Both read only; the consultant applied the edits.
+- The human: 0a, keep a single file's repeats (D30); 0b, both reviews; step 1, fix the `OzoISO` missing `Catch` in 5a/5b (D31).
+- PaulBlart: OK to release. I-1 (Informational) several keys give root on every VM, shared comment; attribution survives through logged fingerprints. I-2 (Informational) `OZO_LIVE_TESTS` is shared with Implement-Prerequisites; set per session. No injection path (each key line is rebuilt; `command=`/`from=` refused; NUL refused); probe in scratch, 11 cases. Both notes now in the README.
+- Commela: must-fix CHANGELOG date (aligned to 2026-12-25); should: exit-code table and key bullets name the 10-key refusal, D30 rule stated in help, README and CHANGELOG, `HelpMessage` wording, `-File` caveat in help, comments in the merge code, Live test house-style comments, `OZOLiveTest.ps1` failure message ("can't run without:"), private Orchestrator paths removed from public test headers. Applied, except the runtime message nits at `:770` and `:1243` (deferred to 5a/5b). Her "For Lawra" relicensing question: the human is the sole copyright holder and chose GPL-3.0-only (2026-12-19); the "directed and reviewed" credit dates from 1.0.0 and is true; left as is.
+- Consultant's run after the edits: 495 passed, 2 skipped, exit 0 on pwsh 7.6.11 and 5.1; PSSA 0. Edits were comments, help, docs and a test-only message; no logic change, so Contesta's audit stands.
+
+## 2026-12-25 (consultant: 1.2.0 release prep and plan step 5a, overnight; Contesta green and sound)
+
+- Agents: the consultant, Pshelly (three jobs: GPL switch, D6p, live opt-in; characterization tests; Contesta's findings; entries below), Contesta (audit, two rounds).
+- Contesta round 1 at the characterization commit: 490 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and 5.1, both also `-NonInteractive`; PSSA 0; Live folder unasked 1 passed 7 skipped; MountFolder asked, unelevated: 5 failed naming elevation (rule 3 holds). The characterization file passes on the v1.1.0 script 62/64 (only the two array-key cases fail). D28 sound; licence tests sound; live opt-in sound. Mutants (scratch, fresh pwsh, file alone): K1 ACL without BA, K2 results loop reversed, K3 ISO warnings after the result, K5 RemoveStaging does nothing, K6 D6 skip without unblock, K11 process start at Warning, K15 client index 2, K16 Linux ISOs secured for the running account, K17 Linux ISOs to the running account's Downloads, K21 Linux -WhatIf/declined at Warning: killed. **Survived the file:** K7 prefers ozo-ad-lab when both exist, K8 `OZOADLabDir` alias dropped, K10 key-file line at Warning, K19 operator Downloads line at Warning (all killed by the full suite, K19 only incidentally); **K9** exit code written to the pipeline and **K20** ozo-ad-lab line at Warning **survived the whole suite**. K22 (D6p again) killed by 3 tests. Findings F1 (fragile before 5a: internal-call assertions outside the re-point zones), F2 (pipeline output unpinned), F3 (levels only on some paths), F4 (missing-lab-folder levels), N1, N2; all for Pshelly, none blocking 1.2.0.
+- Contesta round 2 after Pshelly's fixes: 495 passed, 2 skipped, exit 0 on all four commands; PSSA 0; script hash unchanged. Mutants: K5, K6, K9, K10, K16, K19, K20, new K23 (`TestExistingISO` always false: 11 failed via the build record), new K24 (`Write-Output` in the catch path: killed by the Stray check), test-side probe T1 (staging fake's Start record deleted: 3 failed): all killed. Verdict: 1.2.0 green and sound; the characterization file fit for 5a; no open findings. Mutants on pwsh 7 only.
+- The consultant added the README clause on OZO-Lab enabling two LinuxClasses tests, and recorded D29 (live-test opt-in).
+
+## 2026-12-25 (characterization tests: Contesta's audit findings)
+
+Agents: Pshelly (fix), for the consultant; findings from Contesta's audit of `Characterization.Tests.ps1`.
+- **F1:** every built/not-built assertion now goes through the BUILD RECORD helpers (`Assert-CharBuilt`, `Assert-CharNotBuilt`, `Get-CharBuildStep`), fed by the fakes that produce an ISO (`$global:OZOCharBuild`: `Start` per build, `Source` per installer ISO, and others); the clean-build test proves the record is fed (each ISO built once, every step names an ISO). Set-Acl, staging and Unblock-File reads go through INTERNAL STEPS accessors; the header lists every test that reads them as a re-point site. No `Should -Invoke` left in the file.
+- **F2:** new "Pipeline output" Describe (clean build, failure, refusal, -WhatIf: `& script` returns nothing); `Invoke-CharChild` returns `Stray`, stdout lines that aren't LOG, DID, "What if:" or echoed answers, asserted empty in the -File and -Confirm tests.
+- **F3:** `Assert-CharOnlyInformation` (no Warning, no Error, frame) on every clean path, incl. the `ozo-ad-lab` case, the desktop-account test (now with admin-only lab and Mount folders, as the warning test does) and the key-file tests. **F4:** the missing-lab-folder test pins the frame, four Error results in order and no Warning. **N1:** header says counts go beyond H10. **N2:** one key file passed as a plain `[String]`, as 1.1.0 callers did, besides the array case.
+- Mutants (scratch copy in `%TEMP%`, removed; fresh pwsh per mutant; this file only): baseline 69/69; **all 9 killed**: K9 exit code to the pipeline (9 failed), K10 key-file line at Warning (3), K19 operator Downloads line at Warning (1), K20 `ozo-ad-lab` line at Warning (1), failure exits 0 (22), D6 not skipped (4), `S-1-5-83-0` dropped (4), `Set-Acl -Path` (1), D15 kept ISO ignored (5).
+- Results: unit 495 passed, 2 skipped (RQ3, by design), exit 0 on pwsh 7 and Windows PowerShell 5.1 (5.1 from Git Bash with `env -u PSModulePath`); the file alone 69/69 on both; PSSA 1.25.0, 0 findings; changed files CRLF, no control characters. README's sibling-clone sentence (OZO-Lab for two LinuxClasses tests) left for Commela. The script is unchanged. Not committed.
+
+## 2026-12-25 (plan step 5a: characterization tests)
+
+Agents: Pshelly (build), for the consultant.
+- New `Tests/Unit/Characterization.Tests.ps1`, 64 tests: the outward contract of 1.2.0 (exit codes, ISO names and folders, permissions, D6/D7/D15/D16/D17, message levels, counts and order; never wording), at the script's boundary with every external mocked; what it pins and what 5a/5b may change in it are in its header and KNOWLEDGE.md. README "Running the tests" has one sentence on it. The script is unchanged.
+- Mutants (scratch copy in `%TEMP%`, removed; fresh pwsh per mutant; this file only): **25 of 25 killed**: failure exits 0; a Windows and a Linux ISO renamed; `S-1-5-83-0` dropped; list not protected; capability SID typo; BUILTIN\Users added; `Set-Acl -Path`; result Error to Warning; process end at Warning; ISO warnings dropped; lab warning at Information; -AD key warning dropped; D17 inverted (folder skipped); D6 not skipped; D7 skipped anyway; D15 kept ISO ignored; keyed existing ISO skipped; -WhatIf result at Warning; declined sets exit 1; staging not admin-only; server index 1; two desktop accounts exit 0; operator Downloads ignored; caller exit code 0. Runner slips (a comma binding tighter than `+`; `-File` passing a list as one string) first left 7 unapplied; re-run, all killed.
+- Results: unit 490 passed, 2 skipped (RQ3, by design), exit 0 on pwsh 7.6.11 and Windows PowerShell 5.1 (documented commands); the new file alone 64/64 on both; PSSA 0 (two findings in the new file fixed first); changed files CRLF, no control characters.
+- Not committed (the consultant commits). No elevated or live run.
+
+## 2026-12-25 (1.2.0 release prep: GPL-3.0-only, D6p, live tests fail once asked for)
+
+Agents: Pshelly (build), for the consultant.
+- **GPL-3.0-only** (STATUS 0d; model OZO-Lab-Implement-Prerequisites `7ec67b5`): LICENSE is a byte copy of OZOFiles' (working-tree sha256 `230184f6...d2b7f4809` and git blob `f288702d` both equal OZOFiles'); `.COPYRIGHT`, `.NOTES` notice, README License section (sections 15 and 16; 1.1.0 and earlier keep GPL-2.0-only), CHANGELOG 1.2.0 row (dated 2026-Dec-25). SECURITY.md and CLAUDE.md name no licence. Tests: the copyright test now asserts GPL-3.0-only; 3 new (`.NOTES` notice exact, README section, LICENSE hash); all 4 fail on HEAD's files; a README "or any later version" mutant and Contesta's `.NOTES` "either version 3 ... or (at your option) any later version" mutant are both killed.
+- **D6p** (STATUS 1): the D6/D7 test's `Set-Acl` mocks record and filter on `-LiteralPath` or `-Path`, and assert no call used `-Path`. Mutant D6p (skip path calls `Set-Acl -Path` on the existing Downloads ISO): old test passes (survives), new test fails (killed). D6m still killed by both. Scratch copy, fresh pwsh child per run.
+- **Live tests** (STATUS 7, rule 3): opt-in `$Env:OZO_LIVE_TESTS = "1"`; not asked: skip with that reason, nothing created; asked: a missing requirement fails and is named (`Tests/Support/OZOLiveTest.ps1`). Comments at the top of both Live files and README "Running the tests" updated. Verified unelevated on 7 and 5.1 (KNOWLEDGE.md). The asked HyperV run was not done: auto mode refused creating the throwaway VM.
+- Results: unit 426 passed, 2 skipped (RQ3), exit 0 on pwsh 7.6.11 and 5.1.26100.10248; PSSA 0. Not committed (the consultant commits).
+
+## 2026-12-24 (1.2.0: several public key files)
+
+Agents: the consultant, Pshelly (build).
+- `-PublicKeyPath` is `[String[]]`; keys from all files are merged by `[OzoPublicKey]::Merge` (D28). Help, HelpMessage, README (syntax, table, Example 5, key section), CHANGELOG 1.2.0 row, `.VERSION 1.2.0`.
+- Tests: 4 new in `LinuxClasses.Tests.ps1` (`OzoPublicKey`), 14 new in `CustomizeISOs.Tests.ps1` ("Several public key files (1.2.0)"). Against 1.1.0's script all fail except the single-file guard, which passes on both, as intended. The script-file test's version pin moved to 1.2.0.
+- Results (Pshelly, unelevated): pwsh 7.6.11 and 5.1.26100, 423 passed, 2 skipped (RQ3, by design), exit 0 each; PSSA 1.25.0, 0 findings.
+- Not committed (the consultant commits). Not live-tested.
+
+## 2026-12-23 (tests: no exact module version pins)
+
+Agents: the consultant, Pshelly (fix), Contesta (audit and official run).
+- `#Requires` tests pinned OZO 1.10.0 and OZOFiles 1.3.0 and went red when OZO 1.11.0 and OZOFiles 1.4.0 were released (28 failures across five callers). They now read the version from each dev manifest and the minimum from the script's `#Requires` (KNOWLEDGE.md note); the base-path check is kept. Test-only; the script is unchanged.
+- Results (Contesta, unelevated, pwsh 7.6.11 and 5.1.26100): 405 passed, 2 skipped, exit 0 in both editions; PSSA 0 on the changed file. Skips: the by-design 5.1 refusal cases.
+- Mutants: Pshelly on OZO-Lab-Create-VMs, all killed: #Requires minimum above dev; same-version copy ahead in PSModulePath; 1.99.0 copy ahead. Contesta: MC1 (Support-Doctor, bare `OZO` in #Requires) killed; MC2 (Installer-Customizer, dev OZO 1.12.0) survived as intended, a control; MC3 (Installer-Customizer, #Requires equal to dev) RQ1 passes, >= holds.
+- Open, optional: the `#Requires` minimums are still hard-coded in a few tests by design (OZOFiles STATUS step 3).
+
+## 2026-12-22 (ISO customizers plan approved)
+
+Agents: the consultant, Linny (spike), with Pshelly, Snakey and PaulBlart's reviews.
+- The human approved the ISO customizers plan; this repo's consequence is D27. No code changed here.
+
+## 2026-12-19 (README credit: Claude only)
+
+Agents: the consultant, Commela (README edit), Lawra (wording review).
+- Acknowledgements in the root README now credits Claude (Anthropic) and Claude Code only,
+  not individual agents (the human's decision; wording rules in Orchestrator
+  `claude/agents/commela.md`). Contributors below stays the internal record.
+- Documentation only; no tests run. Before a release, check the credit's versions
+  ("Version N was" versus "and later") still match.
+
+## 2026-12-19 (consultant: 1.1.0 published, verified and proven)
+
+- Agents: the consultant, Pshelly, Commela, Contesta, Linny (PaulBlart's scope look was earlier the same day).
+- Gallery: `ozo-publish-powershell.ps1 -Name ozo-lab-customize-isos.ps1 -VerifyOnly` (5.1) exit 0, Verified. nupkg: id and version right, deps OZO 1.10.0, OZOFiles 1.3.0, OZOLogger 1.2.1; signature Valid, timestamped; script bytes equal `git -c core.autocrlf=false archive v1.1.0` up to the signature block.
+- Plan step 8: the human reinstalled both twins from 1.1.0 ISOs built after the VMs existed; no extra step. Linny: both ISOs carry `(A;;FR;;;S-1-5-83-0)`, all lab checks pass (`claude/labs/ozo-linux-lab.md`).
+- Mutants this session: Contesta's D1-D13, C8a, C9a killed; C9b survived then killed after Pshelly's fix; D6m, D6n killed; D6p survived (open, minor).
+
+## 2026-12-19 (consultant: released v1.1.0)
+
+- Merged PR #4 (squash 259bbfd), release https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.1.0; tag checked against the merge commit; development rebuilt. Next: the human publishes to the Gallery, the consultant verifies.
+
 ## 2026-12-19 (Contesta: official audit of 1.1.0, uncommitted working tree; green and sound)
 
 - Agents: Contesta. Code and tests not edited.

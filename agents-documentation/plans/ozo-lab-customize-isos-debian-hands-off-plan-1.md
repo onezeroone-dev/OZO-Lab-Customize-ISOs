@@ -1,6 +1,8 @@
 # ozo-lab-customize-isos: Debian hands-off, plan 1
 
-**Status: Draft, not approved**, except the swap fix and the guard (item 6),
+Status: **Draft** 2026-12-09. Not approved, except the swap fix and the guard (item 6), which are done; STATUS.md step 5.
+
+**Earlier status: Draft, not approved**, except the swap fix and the guard (item 6),
 which are done (Linny, 2026-12-09; revised the same day, when the lab files
 moved to OZO-Lab, after PaulBlart's review, and after the human's answers: the
 test relay is opt-in, and those in the linux-isos plan). It changes

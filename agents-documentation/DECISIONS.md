@@ -176,3 +176,41 @@ supersedes the old one, and note that in the old entry.
 - **Why (the human):** the lab is run by engineers on their own machines, so friction loses here to a "possible but unlikely" risk. PaulBlart rated the scope Informational: read access to lab ISOs that hold only published passwords and at most an SSH public key, gained only after a VM escape. The Live experiment proved `S-1-5-83-0` is enough (KNOWLEDGE.md, "VM read access").
 - **Alternatives rejected:** (a) an inheritable grant on Downloads from Create-VMs: the human accepted its scope, but it needs D11 reversed (reset to inherit by path after the move), changes a personal folder for good and touches two repos. (b) per-VM grants for VMs whose DVD points at the ISO: no safer in practice (PaulBlart), more code, and misses VMs created later; kept as the fallback. (c) detach and re-attach: an extra step.
 - **Revisit if:** an ISO ever carries a real secret (a private key or a real password), or `S-1-5-83-0` stops being honoured on a new Windows or Hyper-V version.
+
+## D27: Slimmed to call the two ISO tools (2026-12-22, the human)
+
+- **Decision:** as above (plan D8, H1, H3, H10).
+- **Alternatives:** keep the lab's own Windows and Linux code; port the patcher to the new engine (rejected: xorriso rebuild proven in the spike).
+- **Why:** no duplicated ISO code; the general tools serve beyond the lab.
+- **Revisit if:** rebuilt ISOs fail the live Hyper-V Gen2 installs.
+- **Source:** `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md`.
+
+## D28: Several public key files, merged (2026-12-24, the human; design Pshelly)
+
+- **Decision (the human):** `-PublicKeyPath` takes one or more files (`[String[]]`), so the human can add their own key alongside the agents' key. Version **1.2.0**; one path behaves exactly as 1.1.0 (log lines, messages, refusals, exit codes, ISO bytes).
+- **How (Pshelly):** each path goes through the unchanged `ResolveKeyPath`, `ReadKeyFile` and `[OzoPublicKey]::new(bytes)` in order; the first failure builds nothing (exit 1) and is named by its resolved path, or, before it resolves, as "Public key file N of M given with -PublicKeyPath" (never its text, which could be a pasted key). An empty list or an empty or null element is refused as "the path is empty". Then `[OzoPublicKey]::Merge` combines them; `OzoLinuxISO` is unchanged. The log keeps 1.1.0's line per file ("Using the public key file <path>: <fingerprints>") and each file's warnings, written only after every file and the merge succeeded.
+- **Duplicates dropped silently:** a key is its type plus its data; `OzoPublicKey` already rebuilds each line as type, canonical base64 and the fixed comment `ozo-lab-operator`, so equal lines are exactly equal keys, and the first occurrence (and its fingerprint) is kept in the order given. No Information line: the per-file lines already show the repeated fingerprint, and a repeat is harmless.
+- **One file is not de-duplicated:** `Merge` returns a single file's object as it is, so a file that repeats a key still puts it in the ISO twice, as 1.1.0 did (backwards compatibility; harmless to sshd). With several files, repeats inside a file are dropped too.
+- **The 10-key limit:** each file keeps its own limit and message ("it has more than 10 keys"); the merged set, after de-duplication, may hold at most 10 different keys, else "The public key files given with -PublicKeyPath can't be used: together they have N different keys, more than the 10 allowed. No ISO was built."
+- **Comments:** unchanged; every key gets `ozo-lab-operator` (now said in the help and README).
+- **Not done:** splitting a single argument on commas. `-File` passes `a,b` as one string (`powershell-pitfalls.md`), but a comma is legal in a Windows path, so splitting could break an existing call; the README says to use `-Command` for several.
+- **Revisit if:** keys need per-key comments (for revocation by name), or the limit of 10 proves too small.
+
+## D29: Live tests are opted into with OZO_LIVE_TESTS, and fail once asked for (2026-12-25, consultant; Pshelly)
+
+- **Decision:** the Live tests run only when `$Env:OZO_LIVE_TESTS` is `1`. Without it every Live test skips with a reason; with it, a missing requirement (elevation, `oscdimg.exe`, the Hyper-V module or the right to manage Hyper-V) fails and names the requirement (`Tests/Support/OZOLiveTest.ps1`, `Assert-OZOLiveRequirement`). Follows the human's rule 3 in `~/Git/Orchestrator/claude/knowledge/automated-testing.md` (2026-12-20).
+- **Alternatives:** keep the old convention, where running a Live file by its path counted as asking (rejected: a bare `Invoke-Pester` from the repo root would pull the Live tests in unasked, and nothing could tell a skip from an unasked run); let a missing Hyper-V module skip as "a feature the machine can't have" (rejected: on a lab host it's a missing requirement; `-ExcludeTagFilter HyperV` leaves it out on purpose).
+- **Why the variable:** it's the same opt-in OZO-Lab-Implement-Prerequisites' Live set uses, so one habit covers both repos. Developer-facing only; the script's behaviour for operators is unchanged.
+- **Revisit if:** the human prefers path-as-opt-in, or the slimmed script's Live tests move to the two ISO tools.
+
+## D30: A single key file keeps its repeats (2026-12-25, the human)
+
+- **Decision:** with several `-PublicKeyPath` files, each different key is added once (repeats inside a file included); a single file is used as it is, repeats included, as in 1.1.0.
+- **Alternatives:** always de-duplicate (rejected: changes 1.1.0's single-file behaviour, and a repeated line in `authorized_keys` does no harm; PaulBlart, 2026-12-25: a missed duplicate is only a harmless repeated line).
+- **Revisit if:** the slimmed script hands key handling to OZO-Customize-Linux-ISOs (5b).
+
+## D31: The Windows build gets a Catch (2026-12-25, the human; found by Pshelly)
+
+- **Decision:** fix the `OzoISO` constructor's build block (`ozo-lab-customize-isos.ps1`, `Try`/`Finally` with no `Catch`, unlike `OzoLinuxISO`) so an unexpected exception in one Windows build is logged as that ISO's failure and the later ISOs still build; exit 1 as before. `TestISOName` and `TestExistingISO`, which run outside any `Try`, are covered too.
+- **When:** in ISO plan step 5a/5b, not in 1.2.0 (1.2.0 was audited green and sound as it is; the fix changes behaviour on a failure path and needs its own test, which the characterization file doesn't pin either way). Record it in the CHANGELOG then.
+- **Revisit if:** 5a removes the constructor's build block altogether; then the same guarantee goes to whatever calls OZO-Customize-Windows-ISOs.

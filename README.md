@@ -56,7 +56,7 @@ ozo-lab-customize-isos
     [-LabPath <String>]
     [-AD]
     [-Linux]
-    [-PublicKeyPath <String>]
+    [-PublicKeyPath <String[]>]
     [-WhatIf]
     [-Confirm]
     [<CommonParameters>]
@@ -68,7 +68,7 @@ ozo-lab-customize-isos
 |`LabPath`|Specifies the lab folder that `ozo-lab-implement-prerequisites -Customization` creates. The aliases are `OZOLabDir` and `OZOADLabDir`. A folder you give is used exactly, without the fallback to `C:\ozo-ad-lab`; a relative path starts from PowerShell's current location. It must be on this computer, not on the network.|`$Env:SystemDrive\ozo-lab`, or `$Env:SystemDrive\ozo-ad-lab` if only that folder exists|
 |`AD`|Builds the two Windows ISOs for the Active Directory lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
 |`Linux`|Builds the AlmaLinux and Debian ISOs for the Linux lab.|Both labs' ISOs, with neither `-AD` nor `-Linux`|
-|`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
+|`PublicKeyPath`|Specifies the full path of an SSH public key file to add to the Linux ISOs, or several paths separated by commas; see [Add an SSH key to the Linux ISOs](#add-an-ssh-key-to-the-linux-isos).|None|
 |`WhatIf`|Shows which ISOs the script would build, without building anything. It doesn't check whether they already exist.|Off|
 |`Confirm`|Prompts you for confirmation once for each ISO, before building it or checking whether it already exists. An ISO you decline isn't built, which isn't a failure.|Off|
 
@@ -101,7 +101,14 @@ ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub"
 
 This command builds only the two Linux ISOs, and adds your SSH public key to them.
 
-### Example 5: See what would be built
+### Example 5: Build the Linux ISOs with keys from two files
+```powershell
+ozo-lab-customize-isos -Linux -PublicKeyPath "C:\Users\you\.ssh\id_ed25519.pub","C:\Users\you\.ssh\colleague.pub"
+```
+
+This command builds only the two Linux ISOs, and adds the keys from both files to them.
+
+### Example 6: See what would be built
 ```powershell
 ozo-lab-customize-isos -WhatIf
 ```
@@ -136,10 +143,11 @@ For each Linux ISO, the script:
 This needs no other tool. A VM that starts from the ISO shows a menu with one entry, and installs after 60 seconds, or at once if you press Enter. The VM must use UEFI, as Hyper-V's Generation 2 VMs do.
 
 ### Add an SSH key to the Linux ISOs
-With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept your SSH key for `root`. Whoever holds the private key controls every VM built from those ISOs, so don't hand them out.
+With `-PublicKeyPath`, the VMs installed from the Linux ISOs accept the SSH keys you give for `root`. Whoever holds any of the private keys controls every VM built from those ISOs, so don't hand them out.
 
-- Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept.
-- If the file can't be used, the script builds nothing, not even the Windows ISOs, and exits with `1`.
+- Give the full path of a public key file on this computer. It can hold up to 10 keys in OpenSSH format, one per line, of type Ed25519, ECDSA or RSA (at least 2048 bits; 3072 or more is better). The comments in it aren't kept: every key gets the comment `ozo-lab-operator`.
+- To add keys from several files, such as yours and a colleague's, separate the paths with commas (version 1.2.0 and later). All the files together can hold up to 10 different keys. With several files, each different key is added once, even if it's repeated in a file, is in more than one file, or its path is given twice. A single file is used as it is, repeats included, as in earlier versions. The script logs each file with its keys' fingerprints, which tell the keys apart, since they all share one comment; check a colleague's fingerprint with them before you add their file. `powershell.exe -File` and `pwsh -File` pass `a.pub,b.pub` as one path, so start the script with `-Command` to give several.
+- If any file can't be used, or the files together hold more than 10 different keys, the script builds nothing, not even the Windows ISOs, says why and exits with `1`.
 - If a Linux ISO already exists, the script doesn't build it, names the file to delete and exits with `1`.
 - Once the install has added your key, it locks root's password, so nobody can use the published one. Sign in with `ssh root@<address>` straight away; nothing asks for a password. The VM's console refuses every password until you run `passwd` over SSH and choose one.
 - To add, change or revoke a key, delete the ISOs, run this script again and install the VMs again.
@@ -188,7 +196,7 @@ The script writes its messages through OZOLogger, and ends with one of these exi
 |Exit code|Meaning|
 |---------|-------|
 |`0`|Every ISO was built, saved from an earlier run, or skipped because it already existed. With `-WhatIf`, nothing is built. An ISO that isn't built because you used `-WhatIf`, or declined it at the `-Confirm` prompt, isn't a failure: the script says so, and it doesn't make the exit code `1`.|
-|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or the file given with `-PublicKeyPath` couldn't be used; File Explorer runs as more than one account; the *Downloads* folder of the account signed in to the desktop is a junction or symbolic link, or can't be checked for one; an unexpected error stopped the script.|
+|`1`|At least one of these happened; the messages say which: an ISO couldn't be built, or a finished one couldn't be saved in your *Downloads* folder; an ISO that already exists couldn't be unblocked, or is a Linux ISO and you gave `-PublicKeyPath`; a folder in your *Downloads* folder has an ISO's name; the folder given with `-LabPath` or a file given with `-PublicKeyPath` couldn't be used, or the files together hold more than 10 different keys; File Explorer runs as more than one account; the *Downloads* folder of the account signed in to the desktop is a junction or symbolic link, or can't be checked for one; an unexpected error stopped the script.|
 
 Running the script again after a successful run unblocks the ISOs in your *Downloads* folder, skips them and exits with `0`.
 
@@ -220,7 +228,7 @@ Before you give the Linux ISOs to anyone outside your organisation, or publish t
 To report a security problem in this script, see [SECURITY.md](SECURITY.md).
 
 ## Running the tests
-The unit tests are in the `Tests\Unit` folder and use [Pester](https://pester.dev) 5.5 or later. They replace the disk image, Windows image and file commands, oscdimg, mountvol and OZOLogger with test doubles, so they don't need the ADK or any ISO, and they never mount or build anything. They use the development OZO and OZOFiles modules, which must be cloned beside this repository (`..\OZO-PowerShell-Module` and `..\OZOFiles-PowerShell-Module`, on their `development` branches), never a copy from the PowerShell Gallery; they stop if either is missing or older than the script requires. The tests in `Tests\Unit\Requires.Tests.ps1` run a copy of the script in a new Windows PowerShell 5.1 and PowerShell 7 process, to check its module prerequisites and exit codes. They must not be run in an elevated session, and the test script refuses to run in one. From the repository root, in a session that isn't elevated, run them in both PowerShell 7 and Windows PowerShell 5.1:
+The unit tests are in the `Tests\Unit` folder and use [Pester](https://pester.dev) 5.5 or later. They replace the disk image, Windows image and file commands, oscdimg, mountvol and OZOLogger with test doubles, so they don't need the ADK or any ISO, and they never mount or build anything. They use the development OZO and OZOFiles modules, which must be cloned beside this repository (`..\OZO-PowerShell-Module` and `..\OZOFiles-PowerShell-Module`, on their `development` branches), never a copy from the PowerShell Gallery; they stop if either is missing or older than the script requires. Two tests in `Tests\Unit\LinuxClasses.Tests.ps1` also need OZO-Lab cloned beside this repository (`..\OZO-Lab`); without it they're skipped, with a warning naming them. The tests in `Tests\Unit\Requires.Tests.ps1` run a copy of the script in a new Windows PowerShell 5.1 and PowerShell 7 process, to check its module prerequisites and exit codes. The tests in `Tests\Unit\Characterization.Tests.ps1` pin what the script does as seen from outside: its exit codes, the names and folders of the ISOs it saves or keeps, their permissions, and the level and order of its messages, though not their wording. They let a later rewrite of the script's internals be checked against today's behaviour, so a change that makes one of them fail is a change in behaviour, to be agreed first and listed in the CHANGELOG. They must not be run in an elevated session, and the test script refuses to run in one. From the repository root, in a session that isn't elevated, run them in both PowerShell 7 and Windows PowerShell 5.1:
 
 ```powershell
 pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1
@@ -229,21 +237,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests
 
 The test script exits with `0` only when the whole run passed. Otherwise it exits with the number of failed tests, test files and setup blocks (at least `1`), so a test file that fails to load also fails the run. It writes a warning for each skipped test; skipped tests don't change the exit code. In an elevated session, it refuses to run and exits with `1`. Add `-Output Detailed` to list every test. To install Pester, run `Install-Module -Name Pester -Scope CurrentUser -Force -SkipPublisherCheck`; `-Force` installs it beside the Pester 3.4.0 that ships with Windows.
 
-The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them. They never touch the lab folder.
+The live tests in `Tests\Live` change the computer they run on, so they're kept apart from the unit tests and run only when you ask for them, by setting the environment variable `OZO_LIVE_TESTS` to `1`. Without it, each live test is skipped and says how to ask for it. Once you've asked, a test whose requirements this computer doesn't meet fails and names what's missing, so a live run can't look fine without having tested anything. The live tests never touch the lab folder. OZO-Lab-Implement-Prerequisites' live tests use the same variable, so set it in the session where you run them, not permanently, and remove it afterwards with `Remove-Item -Path Env:OZO_LIVE_TESTS`.
 
-The mount tests mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. They need an elevated session and the ADK, and skip themselves otherwise.
+The mount tests mount a tiny ISO, built with `oscdimg.exe` under Pester's temporary `TestDrive`, at a folder the way the script does, and check that a mount point left by an interrupted run is cleaned up. The staging tests check the staging folder's permissions and that copying a build folder doesn't follow a junction. All of them need an elevated session, and the mount tests also need the ADK.
 
-The Hyper-V test, `Tests\Live\VMReadAccess.Live.Tests.ps1`, checks that a Hyper-V virtual machine (VM) can still start from an ISO that the script rebuilt after it was attached, because of the permissions the script gives the ISO. It doesn't need elevation, only an account that can manage Hyper-V; membership of the Hyper-V Administrators group is enough. It creates a temporary Generation 2 VM named `OZO ISO ACL Test` followed by eight hexadecimal characters, with no disk and no network adapter, and a temporary folder named `OZO-ISO-ACL-Test-` followed by the same kind of suffix in your `%TEMP%` folder. When it finishes, it removes that VM and that folder, and nothing else. Where Hyper-V isn't available (the Hyper-V PowerShell module is missing, or the account can't reach the Hyper-V host), it skips itself and says why.
+The Hyper-V test, `Tests\Live\VMReadAccess.Live.Tests.ps1`, checks that a Hyper-V virtual machine (VM) can still start from an ISO that the script rebuilt after it was attached, because of the permissions the script gives the ISO. It doesn't need elevation, only an account that can manage Hyper-V; membership of the Hyper-V Administrators group is enough. It creates a temporary Generation 2 VM named `OZO ISO ACL Test` followed by eight hexadecimal characters, with no disk and no network adapter, and a temporary folder named `OZO-ISO-ACL-Test-` followed by the same kind of suffix in your `%TEMP%` folder. When it finishes, it removes that VM and that folder, and nothing else. Where Hyper-V isn't available (the Hyper-V PowerShell module is missing, or the account can't reach the Hyper-V host), it fails and says why.
 
-To run all the live tests, in an elevated session, run the command below. This includes the Hyper-V test, so the temporary VM appears in Hyper-V Manager while it runs.
+To run all the live tests, in an elevated session, run the commands below. This includes the Hyper-V test, so the temporary VM appears in Hyper-V Manager while it runs; on a computer without Hyper-V, add `-ExcludeTagFilter HyperV` to leave it out.
 
 ```powershell
+$Env:OZO_LIVE_TESTS = "1"
 Invoke-Pester -Path .\Tests\Live -Output Detailed
 ```
 
 To run only the Hyper-V test, in a session that doesn't need to be elevated, run:
 
 ```powershell
+$Env:OZO_LIVE_TESTS = "1"
 Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed
 ```
 
@@ -261,7 +271,7 @@ See [the OZO Lab Customize ISOs change log](CHANGELOG.md).
 ## License
 Copyright (C) 2025-2026 Andy Lievertz.
 
-This script is free software, released under the [GNU General Public License, version 2 only (GPL-2.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
+This script is free software, released under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 15 and 16 of the licence. Version 1.2.0 is the first release under version 3; versions 1.1.0 and earlier were released under version 2 of the licence, and keep the licence they shipped with.
 
 ## Trademarks
 AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered trademark owned by Software in the Public Interest, Inc. Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Active Directory, Hyper-V, PowerShell, Windows and Windows Server are trademarks of the Microsoft group of companies. GitHub is a trademark of GitHub, Inc. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations; their names are used only to identify the software that the script works with or was built with.
@@ -269,4 +279,4 @@ AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered 
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.
 
-This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code and tests), PaulBlart (security review), Linny (Linux installer research and planning), Dinny (operator-experience review), Commela (comments and documentation), Lawra (licensing review) and Contesta (test audit). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
+The maintainer wrote the earlier `ozo-ad-lab-customize-isos` script, which this script replaces. Version 1.0.0 of `ozo-lab-customize-isos` and later were developed with Claude (Anthropic) through Claude Code. The maintainer directed and reviewed that work and remains responsible for the whole script.
