@@ -1,5 +1,14 @@
 # Session log
 
+## 2026-12-25 (characterization tests: Contesta's audit findings)
+
+Agents: Pshelly (fix), for the consultant; findings from Contesta's audit of `Characterization.Tests.ps1`.
+- **F1:** every built/not-built assertion now goes through the BUILD RECORD helpers (`Assert-CharBuilt`, `Assert-CharNotBuilt`, `Get-CharBuildStep`), fed by the fakes that produce an ISO (`$global:OZOCharBuild`: `Start` per build, `Source` per installer ISO, and others); the clean-build test proves the record is fed (each ISO built once, every step names an ISO). Set-Acl, staging and Unblock-File reads go through INTERNAL STEPS accessors; the header lists every test that reads them as a re-point site. No `Should -Invoke` left in the file.
+- **F2:** new "Pipeline output" Describe (clean build, failure, refusal, -WhatIf: `& script` returns nothing); `Invoke-CharChild` returns `Stray`, stdout lines that aren't LOG, DID, "What if:" or echoed answers, asserted empty in the -File and -Confirm tests.
+- **F3:** `Assert-CharOnlyInformation` (no Warning, no Error, frame) on every clean path, incl. the `ozo-ad-lab` case, the desktop-account test (now with admin-only lab and Mount folders, as the warning test does) and the key-file tests. **F4:** the missing-lab-folder test pins the frame, four Error results in order and no Warning. **N1:** header says counts go beyond H10. **N2:** one key file passed as a plain `[String]`, as 1.1.0 callers did, besides the array case.
+- Mutants (scratch copy in `%TEMP%`, removed; fresh pwsh per mutant; this file only): baseline 69/69; **all 9 killed**: K9 exit code to the pipeline (9 failed), K10 key-file line at Warning (3), K19 operator Downloads line at Warning (1), K20 `ozo-ad-lab` line at Warning (1), failure exits 0 (22), D6 not skipped (4), `S-1-5-83-0` dropped (4), `Set-Acl -Path` (1), D15 kept ISO ignored (5).
+- Results: unit 495 passed, 2 skipped (RQ3, by design), exit 0 on pwsh 7 and Windows PowerShell 5.1 (5.1 from Git Bash with `env -u PSModulePath`); the file alone 69/69 on both; PSSA 1.25.0, 0 findings; changed files CRLF, no control characters. README's sibling-clone sentence (OZO-Lab for two LinuxClasses tests) left for Commela. The script is unchanged. Not committed.
+
 ## 2026-12-25 (plan step 5a: characterization tests)
 
 Agents: Pshelly (build), for the consultant.

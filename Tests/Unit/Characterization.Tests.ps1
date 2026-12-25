@@ -5,8 +5,16 @@
 #
 # How: the tests run a copy of the script with every external system mocked (OZOLogger, the disk-image, volume and DISM commands, oscdimg, mountvol and robocopy through Start-Process, Unblock-File, Set-Acl, Get-Acl, the staging folder's creation, and the CIM queries that find the desktop account). They never call the script's classes or methods, whose names the slim-down will remove. Moves are real, inside the TestDrive, so the tests see where each ISO really lands; a Set-Acl call is applied for real only when the operator is the test account, so the tests read the permissions off the finished file.
 # Wording: a message is matched only by the ISO label it names (an ISO's result is the last message that names its label); no test reads any other wording.
+# Counts go beyond H10: Assert-CharResult also pins exactly one non-Warning message per ISO label, and several tests pin how many warnings a run logs. H10 fixes levels, not counts, so a change in 5a or 5b that only changes a count is for the consultant to judge; it needs the human only if it also changes a level, an exit code, a name, a location or a permission.
+# Pipeline: the script writes nothing to the pipeline ("Pipeline output"); a caller that captures its output gets nothing.
 # The copy differs from the script in three ways, each guarded so the run fails if the script changes under it: the #Requires lines are removed (they need elevation); a guard stops any run whose Downloads folder is outside the TestDrive (at the comment "# Determine if the lab folder was given; resolve it to a full path first"); and the table of Linux ISOs passes through Get-OZOCharLinuxTable, which keeps the script's own names, source files and build files but swaps in a tiny test ISO, because the real table accepts only the real 1 GB installer ISOs (by SHA-256).
-# What 5a and 5b will have to change here, and only here: "Set the fakes that produce an ISO" in BeforeEach (5a: mock the Windows tool, which writes the ISO, instead of oscdimg, mountvol, DISM and the disk-image commands), the "Build inputs" Describe (5a: assert the same inputs reach the Windows tool), and the Linux table hook (5b: mock the Linux tool instead). Every other assertion must stay as it is.
+# What 5a and 5b will have to change here, and only here:
+#   1. "Set the fakes that produce an ISO" in BeforeEach (5a: mock the Windows tool, which writes the ISO, instead of oscdimg, mountvol, DISM, the disk-image commands and the staging folder; 5b: the same for the Linux tool). Each fake adds a record of its step to the build record, $global:OZOCharBuild: "Start" once each time an ISO's build begins, "Source" for each installer ISO read, and others; a tool's mock must add the same, Start and Source records with the ISO's paths in Text.
+#   2. The "BUILD RECORD" block in BeforeAll (Resolve-CharStepLabel, Get-CharBuildStep, Assert-CharBuilt, Assert-CharNotBuilt): every "was it built, was it not built" assertion in the file goes through it, so a tool that does the work still feeds it. The clean-build test in "Message levels" asserts each ISO was built exactly once, so a build record that stays empty fails.
+#   3. The "Build inputs" Describe (5a: assert the same inputs reach the Windows tool).
+#   4. The Linux table hook (5b: mock the Linux tool instead).
+#   5. Internal steps a tool may take over, read through the INTERNAL STEPS accessors in BeforeAll (Get-CharPermissionCall: the Set-Acl calls; Get-CharStagingRequest: the staging folder's requested permissions; Get-CharUnblocked: the Unblock-File calls). Re-point the accessor at the tool's mock if the step moves into a tool; if the tool can't show the step, the consultant decides whether the assertion goes (the outward result, such as the permissions read off the finished file, stays). They are read in: Assert-CharRefused; "Permissions": "sets those permissions once per ISO ..." and "creates each ISO's working folder ..."; D6 "skips each ISO already in Downloads ..."; "with -PublicKeyPath, fails a Linux ISO that already exists ..."; D17 "fails <Label> when <Case> ..."; D15 "leaves a kept ISO alone ..."; "-WhatIf: builds, creates, unblocks and changes nothing ...".
+# Every other assertion must stay as it is.
 # Not pinned here, and why: exit code 3010 (the script has no path that returns it; it can't need a restart); the 5.1 and 7 refusal of missing module versions (Requires.Tests.ps1, RQ1-RQ3, pins it in child processes); the content of a Linux ISO (CustomizeISOs.Tests.ps1, "What is in a Linux ISO", and LinuxClasses.Tests.ps1 pin it at the byte level).
 
 # Parameters
@@ -139,12 +147,60 @@ BeforeAll {
         @(Get-CharLevel -Level "Error").Count | Should -Be 1
         ForEach ($Name in $script:Labels) { Get-CharResult -Label $Name | Should -BeNullOrEmpty }
         @(Get-ChildItem -LiteralPath $Root -Recurse -Filter "OZO-*.iso" -Force).Count | Should -Be 0
-        Should -Invoke -CommandName Start-Process -Times 0 -Exactly
-        Should -Invoke -CommandName New-OZODirectoryWithSecurity -Times 0 -Exactly
-        Should -Invoke -CommandName Set-Acl -Times 0 -Exactly
-        Should -Invoke -CommandName Unblock-File -Times 0 -Exactly
+        Assert-CharNotBuilt
+        @(Get-CharPermissionCall).Count | Should -Be 0
+        @(Get-CharUnblocked).Count | Should -Be 0
         Assert-CharFrame
         $global:LASTEXITCODE | Should -Be 1
+    }
+    # Assert-CharOnlyInformation function; asserts that the run logged no Warning and no Error: every message, the results included, is Information, first and last too
+    Function Assert-CharOnlyInformation {
+        $Other = @($global:OZOCharLog | Where-Object { $_.Level -cne "Information" })
+        $Other.Count | Should -Be 0 -Because (($Other | ForEach-Object { $_.Level + ": " + $_.Message }) -join " | ")
+        Assert-CharFrame
+    }
+    # BUILD RECORD (5a and 5b re-point this block with the fakes that feed it): the fakes that produce an ISO add one record per step to $global:OZOCharBuild, with Step ("Start" once each time an ISO's build begins, "Source" for an installer ISO read, and others) and Text (the paths the step named)
+    # Resolve-CharStepLabel function; returns the label of the ISO a step's text names, by the label itself or by the Windows installer ISO or WIM folder it used, or "" if it names none
+    Function Resolve-CharStepLabel {
+        Param ([String]$Text)
+        ForEach ($Name in $script:Labels) { If ($Text.Contains($Name)) { return $Name } }
+        If ([Regex]::IsMatch($Text, '(client-evaluation\.iso|\\WIM\\Windows Client)(\\|"|$)')) { return "OZO-AD-Lab-Windows-Client" }
+        If ([Regex]::IsMatch($Text, '(server-evaluation\.iso|\\WIM\\Windows Server)(\\|"|$)')) { return "OZO-AD-Lab-Windows-Server" }
+        return ""
+    }
+    # Get-CharBuildStep function; returns the build record's steps, for one ISO and one step if given
+    Function Get-CharBuildStep {
+        Param ([String]$Label = "", [String]$Step = "")
+        $Records = @($global:OZOCharBuild | Where-Object { $Step -eq "" -or $_.Step -ceq $Step })
+        If ($Label -ne "") { $Records = @($Records | Where-Object { (Resolve-CharStepLabel -Text $_.Text) -ceq $Label }) }
+        return $Records
+    }
+    # Assert-CharBuilt function; asserts that each ISO named began to build exactly the number of times given
+    Function Assert-CharBuilt {
+        Param ([String[]]$Label, [Int32]$Times = 1)
+        ForEach ($Name in $Label) { @(Get-CharBuildStep -Label $Name -Step "Start").Count | Should -Be $Times -Because ("builds of " + $Name) }
+    }
+    # Assert-CharNotBuilt function; asserts that no build step was taken for each ISO named, or, with none named, no build step at all
+    Function Assert-CharNotBuilt {
+        Param ([String[]]$Label = @())
+        If ($Label.Count -eq 0) {
+            $Steps = @(Get-CharBuildStep)
+            $Steps.Count | Should -Be 0 -Because (($Steps | ForEach-Object { $_.Step + " " + $_.Text }) -join " | ")
+        }
+        ForEach ($Name in $Label) { @(Get-CharBuildStep -Label $Name).Count | Should -Be 0 -Because ("nothing is built for " + $Name) }
+    }
+    # INTERNAL STEPS (a tool may take these over; the header lists every test that reads them)
+    # Get-CharPermissionCall function; returns the recorded Set-Acl calls: Path, ByPath (whether -Path named the file) and Security
+    Function Get-CharPermissionCall {
+        return @($global:OZOCharAcls)
+    }
+    # Get-CharStagingRequest function; returns the recorded staging folders: Path and the requested Sddl
+    Function Get-CharStagingRequest {
+        return @($global:OZOCharStaging)
+    }
+    # Get-CharUnblocked function; returns the paths given to Unblock-File
+    Function Get-CharUnblocked {
+        return [String[]]@($global:OZOCharUnblocked)
     }
     # Get-CharAce function; returns a file's real access entries in SDDL, sorted, and whether the list is protected, read through .NET so no mock is involved
     Function Get-CharAce {
@@ -207,8 +263,9 @@ BeforeAll {
         Try { $Process.StandardInput.Write(((@("x") + @($Answers) + @(@("n") * 20)) -join "`n") + "`n"); $Process.StandardInput.Close() } Catch [System.IO.IOException] { Write-Verbose -Message "The child ended before it read every answer." }
         If ($Process.WaitForExit(90000) -eq $false) { $Process.Kill(); throw "The child didn't end; it was probably waiting at a prompt." }
         $Process.WaitForExit()
-        # The host shows no prompt when its input is redirected, but it echoes each answer it reads on a line of its own
-        return [PSCustomObject]@{ ExitCode = $Process.ExitCode; Output = $Output.Result; Errors = $Errors.Result; Prompts = [Regex]::Matches($Output.Result, "(?m)^[yna]\r?$").Count }
+        # The host shows no prompt when its input is redirected, but it echoes each answer it reads on a line of its own; Stray holds every other line of output that isn't a logged message, a fake's DID line, a "What if:" line or an echoed answer (the first, "x", included, with 5.1's byte order mark), such as anything the script wrote to the pipeline
+        $Stray = [String[]]@(($Output.Result -split "\r?\n") | Where-Object { $_.Trim() -ne "" -and $_ -cnotmatch '\A(LOG (Information|Warning|Error): |DID |What if: |\uFEFF?[ynax]\z)' })
+        return [PSCustomObject]@{ ExitCode = $Process.ExitCode; Output = $Output.Result; Errors = $Errors.Result; Prompts = [Regex]::Matches($Output.Result, "(?m)^[yna]\r?$").Count; Stray = $Stray }
     }
 }
 
@@ -219,7 +276,7 @@ AfterAll {
     Remove-Item -Path "Env:\OZOTestRoot" -ErrorAction SilentlyContinue
     ForEach ($Name in $global:OZOCharStubNames) { Remove-Item -Path ("Function:\global:" + $Name) -ErrorAction SilentlyContinue }
     Remove-Item -Path "Function:\global:Get-OZOCharLinuxTable" -ErrorAction SilentlyContinue
-    Remove-Variable -Name OZOCharStubNames, OZOCharImage, OZOCharTemplate, OZOCharLog, OZOCharAttached, OZOCharAcls, OZOCharAclMode, OZOCharUnblocked, OZOCharStaging, OZOCharExports, OZOCharWims, OZOCharRoboCopy, OZOCharFail, OZOCharExplorers, OZOCharProfiles -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable -Name OZOCharStubNames, OZOCharImage, OZOCharTemplate, OZOCharLog, OZOCharAttached, OZOCharAcls, OZOCharAclMode, OZOCharUnblocked, OZOCharStaging, OZOCharBuild, OZOCharExports, OZOCharWims, OZOCharRoboCopy, OZOCharFail, OZOCharExplorers, OZOCharProfiles -Scope Global -ErrorAction SilentlyContinue
 }
 
 Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0 (plan step 5a, H10)" {
@@ -234,21 +291,30 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
         }
         # Failures a test injects: Unblock and SetAcl are wildcard paths whose calls throw; Oscdimg and Robocopy are exit codes
         $global:OZOCharFail = @{ Unblock = ""; SetAcl = ""; Oscdimg = 0; Robocopy = 1 }
-        # Set the fakes that produce an ISO (5a replaces this block with a mock of the Windows tool): the disk-image commands track what is attached, mountvol puts a file in the mount point and removes it, robocopy copies the build folder, DISM and Copy-Item only record, and oscdimg writes the ISO
+        # Set the fakes that produce an ISO (5a replaces this block with a mock of the Windows tool, 5b with one of the Linux tool; see the header): the staging folder starts each build, the disk-image commands track what is attached, mountvol puts a file in the mount point and removes it, robocopy copies the build folder, DISM and Copy-Item only record, and oscdimg writes the ISO; each build step adds a record to the build record
+        $global:OZOCharBuild = [System.Collections.Generic.List[PSCustomObject]]::new()
+        # The staging folder: record the start of a build and the permissions asked for, and create a folder the unelevated test account can use
+        $global:OZOCharStaging = [System.Collections.Generic.List[PSCustomObject]]::new()
+        Mock -CommandName New-OZODirectoryWithSecurity -MockWith {
+            $global:OZOCharBuild.Add([PSCustomObject]@{ Step = "Start"; Text = [String]$LiteralPath })
+            $global:OZOCharStaging.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Sddl = $Security.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::All) })
+            $null = [System.IO.Directory]::CreateDirectory([String]$LiteralPath)
+        }
         $global:OZOCharAttached = @{}
-        Mock -CommandName Mount-DiskImage -MockWith { $global:OZOCharAttached[[String]$ImagePath] = $true }
+        Mock -CommandName Mount-DiskImage -MockWith { $global:OZOCharBuild.Add([PSCustomObject]@{ Step = "Source"; Text = [String]$ImagePath }); $global:OZOCharAttached[[String]$ImagePath] = $true }
         Mock -CommandName Dismount-DiskImage -MockWith { $global:OZOCharAttached[[String]$ImagePath] = $false }
         Mock -CommandName Get-DiskImage -MockWith { New-CimInstance -ClassName MSFT_DiskImage -Namespace root/Microsoft/Windows/Storage -ClientOnly -Property @{ ImagePath = [String]$ImagePath; Attached = ($global:OZOCharAttached[[String]$ImagePath] -eq $true) } }
         Mock -CommandName Get-Volume -MockWith { [PSCustomObject]@{ DriveLetter = $null; Path = '\\?\Volume{00000000-0000-0000-0000-000000000001}\' } }
         Mock -CommandName Copy-Item -MockWith { }
         $global:OZOCharWims = [System.Collections.Generic.List[PSCustomObject]]::new()
-        Mock -CommandName Move-Item -MockWith { $global:OZOCharWims.Add([PSCustomObject]@{ From = [String]$LiteralPath; To = [String]$Destination }) }
+        Mock -CommandName Move-Item -MockWith { $global:OZOCharBuild.Add([PSCustomObject]@{ Step = "Wim"; Text = ([String]$LiteralPath + "|" + [String]$Destination) }); $global:OZOCharWims.Add([PSCustomObject]@{ From = [String]$LiteralPath; To = [String]$Destination }) }
         $global:OZOCharExports = [System.Collections.Generic.List[PSCustomObject]]::new()
-        Mock -CommandName Export-WindowsImage -MockWith { $global:OZOCharExports.Add([PSCustomObject]@{ Source = [String]$SourceImagePath; Index = [Int32]$SourceIndex; Destination = [String]$DestinationImagePath }) }
+        Mock -CommandName Export-WindowsImage -MockWith { $global:OZOCharBuild.Add([PSCustomObject]@{ Step = "Export"; Text = ([String]$SourceImagePath + "|" + [String]$DestinationImagePath) }); $global:OZOCharExports.Add([PSCustomObject]@{ Source = [String]$SourceImagePath; Index = [Int32]$SourceIndex; Destination = [String]$DestinationImagePath }) }
         $global:OZOCharRoboCopy = [System.Collections.Generic.List[String]]::new()
         Mock -CommandName Start-Process -MockWith {
             $Program = [System.IO.Path]::GetFileName([String]$FilePath)
             If ($Program -eq "oscdimg.exe") {
+                $global:OZOCharBuild.Add([PSCustomObject]@{ Step = "Write"; Text = "$ArgumentList" })
                 If ($global:OZOCharFail.Oscdimg -eq 0 -and "$ArgumentList" -match '"([^"]+)"$') { [System.IO.File]::WriteAllText($Matches[1], "iso") }
                 return [PSCustomObject]@{ ExitCode = $global:OZOCharFail.Oscdimg }
             }
@@ -259,6 +325,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             }
             If ($Program -eq "Robocopy.exe" -and "$ArgumentList" -match '^"(.+?)" "(.+?)" ') {
                 $global:OZOCharRoboCopy.Add("$ArgumentList")
+                $global:OZOCharBuild.Add([PSCustomObject]@{ Step = "Copy"; Text = "$ArgumentList" })
                 $From = $Matches[1]; $To = $Matches[2]
                 $null = [System.IO.Directory]::CreateDirectory($To)
                 ForEach ($Item in @(Get-ChildItem -LiteralPath $From -Recurse -Force | Where-Object { ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 })) {
@@ -268,12 +335,6 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
                 return [PSCustomObject]@{ ExitCode = $global:OZOCharFail.Robocopy }
             }
             throw ("The fake Start-Process doesn't know " + $FilePath + " " + $ArgumentList)
-        }
-        # The staging folder: record the permissions asked for, and create a folder the unelevated test account can use
-        $global:OZOCharStaging = [System.Collections.Generic.List[PSCustomObject]]::new()
-        Mock -CommandName New-OZODirectoryWithSecurity -MockWith {
-            $global:OZOCharStaging.Add([PSCustomObject]@{ Path = [String]$LiteralPath; Sddl = $Security.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::All) })
-            $null = [System.IO.Directory]::CreateDirectory([String]$LiteralPath)
         }
         # Unblock-File records each path, and throws for the path a test breaks
         $global:OZOCharUnblocked = [System.Collections.Generic.List[String]]::new()
@@ -349,20 +410,26 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             . $Setup
             & $script:UnderTest @Arguments
             $global:LASTEXITCODE | Should -Be $Expected
+            # Determine if the run succeeded; a run that succeeds logs Information only
+            If ($Expected -eq 0) { Assert-CharOnlyInformation }
         }
-        It "exits with 1, building nothing, when the lab folder doesn't exist" {
+        It "exits with 1, building nothing, when the lab folder doesn't exist: each ISO's result is an Error, in order, between Information messages, and nothing is a Warning" {
             $Root = New-CharHost -LabFolder ""
             & $script:UnderTest
             $global:LASTEXITCODE | Should -Be 1
+            Assert-CharFrame
+            Assert-CharResult -Label $script:Labels -Level "Error"
+            @(Get-CharLevel -Level "Error").Count | Should -Be 4
+            @(Get-CharLevel -Level "Warning").Count | Should -Be 0
             @(Get-ChildItem -LiteralPath $Root -Recurse -Filter "OZO-*.iso" -Force).Count | Should -Be 0
-            Should -Invoke -CommandName Start-Process -Times 0 -Exactly
+            Assert-CharNotBuilt
         }
         It "sets exit code 1 and throws the original error to a caller using the call operator, when an unexpected error stops it" {
             $null = New-CharHost
             Mock -CommandName Get-OZODesktopUserSid -MockWith { throw "Injected unexpected failure" }
             { & $script:UnderTest } | Should -Throw -ExpectedMessage "*Injected unexpected failure*"
             $global:LASTEXITCODE | Should -Be 1
-            Should -Invoke -CommandName Start-Process -Times 0 -Exactly
+            Assert-CharNotBuilt
         }
         It "exits with <Expected> under -File when <Case>" -ForEach @(
             @{ Case = "an unexpected error stops it"; Arguments = ""; ExtraFakes = 'Function global:Get-OZODesktopUserSid { throw "OZOCHARMARKER" }'; Expected = 1; Marker = "OZOCHARMARKER" }
@@ -372,8 +439,24 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             $Root = New-CharHost -LabFolder ""
             $Result = Invoke-CharChild -Root $Root -Lab (Join-Path -Path $Root -ChildPath "no-lab") -Arguments $Arguments -Mode File -ExtraFakes $ExtraFakes
             $Result.ExitCode | Should -Be $Expected -Because ($Result.Output + $Result.Errors)
+            $Result.Stray | Should -BeNullOrEmpty -Because "the script writes nothing to the pipeline"
             # Determine if the run should report an unexpected error; 5.1 wraps its text at the console width
             If ($Marker -ne "") { ($Result.Errors -replace "\s", "") | Should -Match $Marker } Else { $Result.Errors | Should -BeNullOrEmpty }
+        }
+    }
+
+    Describe "Pipeline output" {
+        It "writes nothing to the pipeline when <Case>" -ForEach @(
+            @{ Case = "all four ISOs are built"; Setup = { }; Arguments = @{}; Expected = 0 }
+            @{ Case = "an ISO can't be built"; Setup = { $global:OZOCharFail.Oscdimg = 2 }; Arguments = @{}; Expected = 1 }
+            @{ Case = "it refuses before building"; Setup = { }; Arguments = @{ LabPath = "\\server\share\ozo-lab" }; Expected = 1 }
+            @{ Case = "-WhatIf is used"; Setup = { }; Arguments = @{ WhatIf = $true }; Expected = 0 }
+        ) {
+            $null = New-CharHost
+            . $Setup
+            $Out = & $script:UnderTest @Arguments
+            $global:LASTEXITCODE | Should -Be $Expected
+            @($Out).Count | Should -Be 0 -Because ("the script's output was: " + (@($Out) -join ", "))
         }
     }
 
@@ -391,10 +474,11 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Get-CharSavedName -Folder (Join-Path -Path $Root -ChildPath "Users\tester\Downloads") | Should -Be @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso", "OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso")
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Lab -ChildPath "ISO") -Force | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @($Before)
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Lab -ChildPath "Mount") -Force).Count | Should -Be 0
+            Assert-CharOnlyInformation
             # The installer ISOs are read from the lab's ISO folder, under these names
             ForEach ($Name in @("microsoft-windows-client-evaluation.iso", "microsoft-windows-server-evaluation.iso")) {
                 $Source = Join-Path -Path $Lab -ChildPath ("ISO\" + $Name)
-                Should -Invoke -CommandName Mount-DiskImage -Times 1 -Exactly -ParameterFilter { $ImagePath -eq $Source }
+                @(Get-CharBuildStep -Step "Source" | Where-Object { $_.Text -eq $Source }).Count | Should -Be 1 -Because $Source
             }
         }
         It "builds <Expected> with <Case>" -ForEach @(
@@ -406,17 +490,21 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             & $script:UnderTest @Arguments
             $global:LASTEXITCODE | Should -Be 0
             (Get-CharSavedName -Folder (Join-Path -Path $Root -ChildPath "Users\tester\Downloads")) -join "," | Should -BeExactly $Expected
+            Assert-CharOnlyInformation
         }
-        It "saves the Linux ISOs under the same names and in the same place with <Case>" -ForEach @(
-            @{ Case = "one -PublicKeyPath file"; Count = 1 }
-            @{ Case = "two -PublicKeyPath files"; Count = 2 }
+        It "saves the Linux ISOs under the same names and in the same place, logging Information only, with <Case>" -ForEach @(
+            @{ Case = "one -PublicKeyPath file, as a plain string as 1.1.0 callers pass it"; Count = 1; Plain = $true }
+            @{ Case = "one -PublicKeyPath file, in an array"; Count = 1; Plain = $false }
+            @{ Case = "two -PublicKeyPath files"; Count = 2; Plain = $false }
         ) {
             $Root = New-CharHost
             $Keys = [String[]]@(For ($Index = 1; $Index -le $Count; $Index++) { $Path = Join-Path -Path $Root -ChildPath ("key" + $Index + ".pub"); [System.IO.File]::WriteAllText($Path, (New-OZOTestKey -Comment (" person" + $Index))); $Path })
-            & $script:UnderTest -Linux -PublicKeyPath $Keys
+            # Determine if the one path is passed as a plain [String]
+            If ($Plain) { [String]$Key = $Keys[0]; & $script:UnderTest -Linux -PublicKeyPath $Key } Else { & $script:UnderTest -Linux -PublicKeyPath $Keys }
             $global:LASTEXITCODE | Should -Be 0
             Get-CharSavedName -Folder (Join-Path -Path $Root -ChildPath "Users\tester\Downloads") | Should -Be @("OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso")
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
+            Assert-CharOnlyInformation
         }
         It "saves the ISOs in the Downloads folder of the account signed in to the desktop, when that isn't the account running the script" {
             $Root = New-CharHost
@@ -424,10 +512,13 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             $OperatorDownloads = Join-Path -Path $Root -ChildPath "Users\operator\Downloads"
             $null = [System.IO.Directory]::CreateDirectory($OperatorDownloads)
             $global:OZOCharProfiles[$script:OtherOperator] = Join-Path -Path $Root -ChildPath "Users\operator"
+            # The test account isn't the operator here, so it would count as another account that can change the lab and Mount folders; make them a real lab's
+            $global:OZOCharAclMode[(Join-Path -Path $Root -ChildPath "ozo-lab")] = "AdminOnly"; $global:OZOCharAclMode[(Join-Path -Path $Root -ChildPath "ozo-lab\Mount")] = "AdminOnly"
             & $script:UnderTest
             $global:LASTEXITCODE | Should -Be 0
             Get-CharSavedName -Folder $OperatorDownloads | Should -Be @("OZO-AD-Lab-Windows-Client.iso", "OZO-AD-Lab-Windows-Server.iso", "OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso")
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "Users\tester\Downloads") -Force).Count | Should -Be 0
+            Assert-CharOnlyInformation
         }
         It "keeps a finished ISO that can't be saved in the lab's ISO folder under its own name, and nowhere else" {
             $Root = New-CharHost
@@ -492,6 +583,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
                 $Ace.Protected | Should -BeTrue -Because $Label
                 $Ace.Aces | Should -Be (Get-CharIsoAce -Sid $script:Operator) -Because $Label
             }
+            Assert-CharOnlyInformation
         }
         It "sets those permissions once per ISO, in the lab's ISO folder before the move, never by -Path and never in Downloads, for a desktop account that isn't the running account" {
             $Root = New-CharHost
@@ -500,24 +592,25 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             $global:OZOCharProfiles[$script:OtherOperator] = Join-Path -Path $Root -ChildPath "Users\operator"
             & $script:UnderTest
             $global:LASTEXITCODE | Should -Be 0
-            $global:OZOCharAcls.Count | Should -Be 4
+            @(Get-CharPermissionCall).Count | Should -Be 4
             ForEach ($Label in $script:Labels) {
-                $Calls = @($global:OZOCharAcls | Where-Object { $_.Path -eq (Join-Path -Path $Root -ChildPath ("ozo-lab\ISO\" + $Label + ".iso")) })
+                $Calls = @(Get-CharPermissionCall | Where-Object { $_.Path -eq (Join-Path -Path $Root -ChildPath ("ozo-lab\ISO\" + $Label + ".iso")) })
                 $Calls.Count | Should -Be 1 -Because $Label
                 $Calls[0].Security.AreAccessRulesProtected | Should -BeTrue
                 Get-CharRequestedAce -Security $Calls[0].Security | Should -Be (Get-CharIsoAce -Sid $script:OtherOperator)
             }
-            @($global:OZOCharAcls | Where-Object { $_.ByPath -eq $true -or $_.Path -like "*\Downloads\*" }).Count | Should -Be 0
+            @(Get-CharPermissionCall | Where-Object { $_.ByPath -eq $true -or $_.Path -like "*\Downloads\*" }).Count | Should -Be 0
         }
         It "creates each ISO's working folder in the lab's Mount folder for administrators only, owned by Administrators, and removes it" {
             $Root = New-CharHost
             & $script:UnderTest
-            $global:OZOCharStaging.Count | Should -Be 4
-            ForEach ($Entry in $global:OZOCharStaging) {
+            @(Get-CharStagingRequest).Count | Should -Be 4
+            ForEach ($Entry in @(Get-CharStagingRequest)) {
                 $Entry.Path | Should -BeLike ([WildcardPattern]::Escape((Join-Path -Path $Root -ChildPath "ozo-lab\Mount")) + "\*")
                 $Entry.Sddl | Should -BeExactly "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
             }
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\Mount") -Force).Count | Should -Be 0
+            Assert-CharOnlyInformation
         }
     }
 
@@ -533,13 +626,13 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label $script:Labels -Level "Information"
             ForEach ($Label in $script:Labels) {
                 $Path = Join-Path -Path $Downloads -ChildPath ($Label + ".iso")
-                @($global:OZOCharUnblocked | Where-Object { $_ -eq $Path }).Count | Should -Be 1
+                @(Get-CharUnblocked | Where-Object { $_ -eq $Path }).Count | Should -Be 1
                 [System.IO.File]::ReadAllText($Path) | Should -BeExactly "earlier"
                 (Get-CharAce -Path $Path).Aces -join "" | Should -BeExactly $Before[$Label]
             }
-            $global:OZOCharAcls.Count | Should -Be 0
-            Should -Invoke -CommandName Start-Process -Times 0 -Exactly
-            Should -Invoke -CommandName New-OZODirectoryWithSecurity -Times 0 -Exactly
+            @(Get-CharPermissionCall).Count | Should -Be 0
+            Assert-CharNotBuilt
+            Assert-CharOnlyInformation
         }
         It "D6: warns once about an existing ISO marked as downloaded from the internet, just before its result, and still skips it with exit 0 (D16)" {
             $Root = New-CharHost
@@ -564,7 +657,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label "OZO-AD-Lab-Windows-Client" -Level "Error"
             Assert-CharResult -Label "OZO-AD-Lab-Windows-Server" -Level "Information"
             [System.IO.File]::ReadAllText($Existing) | Should -BeExactly "earlier"
-            Should -Invoke -CommandName Mount-DiskImage -Times 0 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
+            Assert-CharNotBuilt -Label "OZO-AD-Lab-Windows-Client"
         }
         It "with -PublicKeyPath, fails a Linux ISO that already exists in Downloads, with an Error, leaves it alone and exits with 1" {
             $Root = New-CharHost
@@ -577,7 +670,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label "OZO-Linux-Lab-AlmaLinux" -Level "Error"
             Assert-CharResult -Label "OZO-Linux-Lab-Debian" -Level "Information"
             [System.IO.File]::ReadAllText($Existing) | Should -BeExactly "earlier"
-            @($global:OZOCharUnblocked | Where-Object { $_ -eq $Existing }).Count | Should -Be 0
+            @(Get-CharUnblocked | Where-Object { $_ -eq $Existing }).Count | Should -Be 0
         }
     }
 
@@ -606,7 +699,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label @($script:Labels | Where-Object { $_ -ne $Label }) -Level "Information"
             ([System.IO.File]::GetAttributes($Existing) -band [System.IO.FileAttributes]::Directory) | Should -Not -Be 0
             If ($Junction -eq $false) { [System.IO.File]::ReadAllText((Join-Path -Path $Existing -ChildPath "inside.txt")) | Should -BeExactly "keep" }
-            @($global:OZOCharUnblocked | Where-Object { $_ -eq $Existing }).Count | Should -Be 0
+            @(Get-CharUnblocked | Where-Object { $_ -eq $Existing }).Count | Should -Be 0
             @(Get-ChildItem -LiteralPath (Join-Path -Path $Root -ChildPath "ozo-lab\ISO") -Filter ($Label + ".iso") -Force).Count | Should -Be 0
         }
         It "leaves a kept ISO in the lab's ISO folder while a folder has its name in Downloads, and saves it on the next run once the folder is gone" {
@@ -627,6 +720,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             $global:LASTEXITCODE | Should -Be 0
             [System.IO.File]::ReadAllText($Folder) | Should -BeExactly "kept"
             [System.IO.File]::Exists($Kept) | Should -BeFalse
+            Assert-CharOnlyInformation
         }
     }
 
@@ -655,10 +749,11 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label $script:WindowsLabels -Level "Information"
             [System.IO.File]::ReadAllText($Saved) | Should -BeExactly "iso"
             [System.IO.File]::Exists($Kept) | Should -BeFalse
-            Should -Invoke -CommandName Mount-DiskImage -Times 1 -Exactly -ParameterFilter { $ImagePath -like "*client-evaluation.iso" }
+            Assert-CharBuilt -Label "OZO-AD-Lab-Windows-Client" -Times 1
             $Ace = Get-CharAce -Path $Saved
             $Ace.Protected | Should -BeTrue
             $Ace.Aces | Should -Be (Get-CharIsoAce -Sid $script:Operator)
+            Assert-CharOnlyInformation
         }
         It "saves a kept <Label> without building it, with exit 0" -ForEach @(
             @{ Label = "OZO-AD-Lab-Windows-Server"; Switch = "AD" }
@@ -675,7 +770,8 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label $Label -Level "Information"
             [System.IO.File]::ReadAllText((Join-Path -Path $Root -ChildPath ("Users\tester\Downloads\" + $Label + ".iso"))) | Should -BeExactly "kept"
             [System.IO.File]::Exists($Kept) | Should -BeFalse
-            @($global:OZOCharStaging | Where-Object { $_.Path -like ("*" + $Label + "*") }).Count | Should -Be 0
+            Assert-CharNotBuilt -Label $Label
+            Assert-CharOnlyInformation
         }
         It "leaves a kept ISO alone, with an Error and exit 1, when <Case>" -ForEach @(
             @{ Case = "Downloads has an ISO with its name too"; Writer = ""; Key = $false }
@@ -697,9 +793,9 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             Assert-CharResult -Label $Label -Level "Error"
             [System.IO.File]::ReadAllText($Kept) | Should -BeExactly "kept"
             If ($Case -like "Downloads*") { [System.IO.File]::ReadAllText($InDownloads) | Should -BeExactly "other" } Else { [System.IO.File]::Exists($InDownloads) | Should -BeFalse }
-            @($global:OZOCharUnblocked | Where-Object { $_ -eq $Kept -or $_ -eq $InDownloads }).Count | Should -Be 0
-            @($global:OZOCharAcls | Where-Object { $_.Path -eq $Kept }).Count | Should -Be 0
-            @($global:OZOCharStaging | Where-Object { $_.Path -like ("*" + $Label + "*") }).Count | Should -Be 0
+            @(Get-CharUnblocked | Where-Object { $_ -eq $Kept -or $_ -eq $InDownloads }).Count | Should -Be 0
+            @(Get-CharPermissionCall | Where-Object { $_.Path -eq $Kept }).Count | Should -Be 0
+            Assert-CharNotBuilt -Label $Label
         }
     }
 
@@ -711,11 +807,11 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             & $script:UnderTest -WhatIf
             $global:LASTEXITCODE | Should -Be 0
             Get-CharTree -Root $Root | Should -Be $Before
-            Assert-CharFrame
+            Assert-CharOnlyInformation
             Assert-CharResult -Label $script:Labels -Level "Information"
-            @(Get-CharLevel -Level "Warning").Count | Should -Be 0
-            @(Get-CharLevel -Level "Error").Count | Should -Be 0
-            ForEach ($Name in @("Start-Process", "Mount-DiskImage", "Unblock-File", "Set-Acl", "New-OZODirectoryWithSecurity", "Export-WindowsImage", "Move-Item")) { Should -Invoke -CommandName $Name -Times 0 -Exactly }
+            Assert-CharNotBuilt
+            @(Get-CharPermissionCall).Count | Should -Be 0
+            @(Get-CharUnblocked).Count | Should -Be 0
         }
         It "-Confirm, all declined: asks once per ISO, builds nothing, logs one Information result for each and exits with 0" {
             $Root = New-CharHost
@@ -724,6 +820,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             $Before = @($Watched | ForEach-Object { Get-CharTree -Root $_ })
             $Result = Invoke-CharChild -Root $Root -Lab (Join-Path -Path $Root -ChildPath "ozo-lab") -Arguments "-Confirm" -Mode Command -Answers @("n", "n", "n", "n")
             $Result.Prompts | Should -Be 4 -Because ($Result.Output + $Result.Errors)
+            $Result.Stray | Should -BeNullOrEmpty -Because "the script writes nothing to the pipeline"
             $Result.ExitCode | Should -Be 0
             ForEach ($Label in $script:Labels) { [Regex]::Matches($Result.Output, ("(?m)^LOG Information: [^\r\n]*" + $Label)).Count | Should -Be 1 }
             [Regex]::Matches($Result.Output, "(?m)^LOG (Warning|Error):").Count | Should -Be 0
@@ -739,6 +836,7 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
             If ($Skip) { [System.IO.File]::WriteAllText($Existing, "earlier") }
             $Result = Invoke-CharChild -Root $Root -Lab (Join-Path -Path $Root -ChildPath "ozo-lab") -Arguments "-AD -Confirm" -Mode Command -Answers @("y", "n")
             $Result.Prompts | Should -Be 2 -Because ($Result.Output + $Result.Errors)
+            $Result.Stray | Should -BeNullOrEmpty -Because "the script writes nothing to the pipeline"
             $Result.ExitCode | Should -Be $Expected
             [Regex]::Matches($Result.Output, ("(?m)^LOG " + $Level + ": [^\r\n]*OZO-AD-Lab-Windows-Client")).Count | Should -Be 1
             [Regex]::Matches($Result.Output, "(?m)^LOG Information: [^\r\n]*OZO-AD-Lab-Windows-Server").Count | Should -Be 1
@@ -747,14 +845,16 @@ Describe "Characterization: the outward contract of ozo-lab-customize-isos 1.2.0
     }
 
     Describe "Message levels" {
-        It "a clean build of all four logs Information only: first and last, and one result per ISO in the order Client, Server, AlmaLinux, Debian" {
+        It "a clean build of all four logs Information only: first and last, and one result per ISO in the order Client, Server, AlmaLinux, Debian; each ISO is built once" {
             $null = New-CharHost
             & $script:UnderTest
             $global:LASTEXITCODE | Should -Be 0
-            Assert-CharFrame
+            Assert-CharOnlyInformation
             Assert-CharResult -Label $script:Labels -Level "Information"
-            @(Get-CharLevel -Level "Warning").Count | Should -Be 0
-            @(Get-CharLevel -Level "Error").Count | Should -Be 0
+            # The build record is fed: each ISO began to build once, and every step names an ISO
+            Assert-CharBuilt -Label $script:Labels -Times 1
+            @(Get-CharBuildStep -Step "Source").Count | Should -Be 2
+            @(Get-CharBuildStep | Where-Object { (Resolve-CharStepLabel -Text $_.Text) -eq "" }).Count | Should -Be 0
         }
         It "logs a failed ISO's result as an Error and the others' as Information, in the same order" {
             $null = New-CharHost
