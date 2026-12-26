@@ -2,7 +2,7 @@
 
 **ISO customizers plan approved (the human, 2026-12-22):** This repo keeps its name, parameters, output and exit codes, but is slimmed to call OZO-Customize-Windows-ISOs and the new public OZO-Customize-Linux-ISOs (step 5a's characterization tests are done, 2026-12-25). Unchanged means exit codes, file names and locations, ACLs and message levels; wording may change (H10). Its PowerShell Linux ISO patcher is retired once rebuilt ISOs pass the same live Hyper-V Gen2 installs (H1). The Linux engine always runs unelevated in WSL; the elevated lab starts it as the desktop user (H3). Plan: `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md` ("The human's answers" and "Revised order of work"); progress in `claude/global-projects/ozo-systems-automation/STATUS.md`, step 5. This repo's own next steps below wait on that plan.
 
-Last handoff: 2026-12-26 (the member threat model agreed, [THREAT-MODEL.md](THREAT-MODEL.md); documentation only)
+Last handoff: 2026-12-26 (1.2.1 built on `development`: exact module versions, D33; not released)
 
 **Released: v1.2.0** (2026-12-25, PR #5, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0; **on the PowerShell Gallery, signed and verified** the same day, LOG.md). Decisions D30 (single file keeps repeats) and D31 (Catch fix in 5a/5b); Commela's and PaulBlart's reviews done. It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
 the **GPL-3.0-only** switch (LICENSE, `.COPYRIGHT`, `.NOTES`, README,
@@ -35,9 +35,15 @@ None.
 
 ## Next steps
 
+**1.2.1 is built, committed and pushed on `development` (2026-12-26), not released.** Exact module versions (DECISIONS.md, D33); the README relies on `Install-Script`. Tests: 508 passed, 6 skipped, exit 0 on 7 and 5.1; PSSA 0; Characterization 69/69, file unchanged. **Contesta: green with gaps** (2026-12-26): the six 5.1 refusal tests have never executed on this host (pins installed for all users). Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-customize-isos-1.2.1.md`.
+
+- **Release 1.2.1** (`merge-release`, then the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.1]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Waits for the human. Plan: `~/Git/Orchestrator/claude/plans/ozo-lab-exact-module-versions-plan-1.md`, step 7.
+- **Before or after release:** Close the 5.1 gap: run `Requires.Tests.ps1` from 32-bit 5.1 (`C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe`, which searches `Program Files (x86)`; it worked for Implement-Prerequisites), Contesta. Pshelly, low: record the skip count each run; remove `$PinnedRoot` when extraction throws (`Tests/Support/OZOTestModules.ps1:86-97`); `Tests/Invoke-UnitTests.ps1:64` exits with an uncapped failure count (a multiple of 256 would read 0; Inferred); `KNOWLEDGE.md:79` stale.
+- **THREAT-MODEL.md** still says exact versions are "not built": reword after PaulBlart checks what the pin buys (plan step 5; it rides with his queued Implement-Prerequisites review).
+
+
 **From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
 
-- **Exact module versions (the human, 2026-12-26; not built).** `#Requires` names OZO, OZOFiles and OZOLogger by minimum version; the human decided every OZO Lab script requires exact versions (DECISIONS.md, D32; [THREAT-MODEL.md](THREAT-MODEL.md), "In scope"). Open until built. Pshelly first says what else the change does and whether a narrower one exists (`security-reviews.md`, section 4). Known costs: an operator who has only a newer module version is refused at start (a break for existing callers: the human's yes on the design is needed), a script release for each module release the script should get, new README install commands, and this repo's `#Requires` tests. One design for the three scripts: the OZO Lab global `STATUS.md`, step 8.
 - **Commela:** match `SECURITY.md` to the agreed [THREAT-MODEL.md](THREAT-MODEL.md) (agreed 2026-12-26). The points to check are in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-customize-isos-member-model.md`, "For Commela".
 - **Record slips to fix (documentation only):** the report's "The record against itself and the code" (D27 reads as built but isn't; D23 before D22; D16 F3's owner half closed by D24; D4 says GPL-2.0-only).
 
