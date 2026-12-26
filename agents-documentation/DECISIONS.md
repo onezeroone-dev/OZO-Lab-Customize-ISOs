@@ -214,3 +214,31 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** fix the `OzoISO` constructor's build block (`ozo-lab-customize-isos.ps1`, `Try`/`Finally` with no `Catch`, unlike `OzoLinuxISO`) so an unexpected exception in one Windows build is logged as that ISO's failure and the later ISOs still build; exit 1 as before. `TestISOName` and `TestExistingISO`, which run outside any `Try`, are covered too.
 - **When:** in ISO plan step 5a/5b, not in 1.2.0 (1.2.0 was audited green and sound as it is; the fix changes behaviour on a failure path and needs its own test, which the characterization file doesn't pin either way). Record it in the CHANGELOG then.
 - **Revisit if:** 5a removes the constructor's build block altogether; then the same guarantee goes to whatever calls OZO-Customize-Windows-ISOs.
+
+## D32: The member threat model, agreed; D16 I4 withdrawn (2026-12-26, the human)
+
+- **Decision:** [THREAT-MODEL.md](THREAT-MODEL.md) is agreed; tier **Published**. Drafted by PaulBlart with the code open (1.2.0); the consultant checked its claims against the code; the human decided each choice.
+- **D16 I4 is withdrawn.** Modules loaded by minimum version is no longer accepted: every OZO Lab script requires its modules by exact version (the human; this restores the OZO Lab overview's "Pins are exact, including dependencies", 2026-12-07/08). **Not built.** Costs named to the human: operators with only a newer module version are refused at start (a break for existing callers), a script release for each module release, new README install commands. Pshelly's opinion comes before the design.
+- **D9's reopening condition** is D25's: the earlier layout stops being supported.
+- **D25 is in scope:** a swap during a build has minutes, not milliseconds, so it isn't the race the shared model excludes. Accepted as before; no code change. The human judged it very unlikely on a one-person workstation.
+- **D26 stays an accepted-risk row** (its own condition is on record).
+- **Rule for old accepted findings (all four OZO Lab repos):** one whose attacker is out of scope since 2026-12-26 stays a row only if the record already has its own reopening condition; otherwise it is under "Noted, no change" (here: D11 residual, D16 F2, F3, F5 residual, I1, I3, D17, D20).
+- **Why:** `~/Git/Orchestrator/claude/knowledge/security-reviews.md`; choices and reasons in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-customize-isos-member-model.md`.
+- **Revisit if:** the shared model's scope changes.
+
+## D33: Exact module versions, built (2026-12-26, the human; plan `ozo-lab-exact-module-versions-plan-1.md`)
+
+- **Decided by the human:** the script requires OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0 by `RequiredVersion` (the latest published on 2026-12-26). The break is accepted: without the exact versions the script is refused at start, exit 1. A pin moves later only when the script needs a newer module. Patch release (1.2.1). The README names no module version and relies on `Install-Script`, which installs the exact versions beside others (Verified on the lab client and against the real Gallery: `~/Git/Orchestrator/claude/global-projects/ozo-lab/EXACT-MODULE-VERSIONS-INSTALL-TEST.md`). Tests take the modules from the module repos' Git tags.
+- **OZOLogger is listed ahead of OZOFiles** so OZOFiles' own minimum is met by the exact logger and one logger loads (Pshelly's design; mutants prove the order is tested).
+- **Independent, for review:** `.NOTES` names the exact versions (the script changes with every pin anyway, and `Get-Help` is the only place a 5.1 operator can read the version the refusal leaves out; alternative: version-free like the README). The README troubleshooting entry gives `Install-Script -Name <script> -Force` only; PSResourceGet's `Install-PSResource -Reinstall` and `Update-Script` are not mentioned (alternative: add a sentence; parked in STATUS). The lead-in before the shared requirements sentences differs slightly between the three READMEs.
+- D32's "not built" is now built on `development`. The OZOFiles 1.4.0 change to `Test-OZOZoneIdentifier` shows nothing to an operator here (Inferred from the code, `ozo-lab-customize-isos.ps1:549-560`).
+- **Superseded in part by D34:** the OZOLogger pin is 1.2.2, not 1.2.1. The rest stands.
+- **Answered since (the human, plan decision 10, 2026-12-26):** the README troubleshooting entry now has one PSResourceGet sentence (`Install-PSResource -Name <script> -Reinstall`); `Update-Script` stays unmentioned.
+
+## D34: The OZOLogger pin is 1.2.2; replaces the OZOLogger half of D33 (2026-12-26, the human)
+
+- **Decided by the human:** OZOLogger 1.2.2 was released first, and the script requires it by `RequiredVersion` in place of 1.2.1. OZO 1.11.0 and OZOFiles 1.4.0 stay, and so does everything else in D33 (the order, the break, when a pin moves). The script's version stays 1.2.1; it isn't released yet, so no release ever required OZOLogger 1.2.1 exactly.
+- **Why:** OZOLogger 1.2.2 is GPL-3.0-only, like the script, and it has the truncation fix (OZOLogger's I1).
+- **Cost:** one more release, OZOLogger's, before the three OZO Lab script releases.
+- **Not repeated:** the lab-VM install test (`~/Git/Orchestrator/claude/global-projects/ozo-lab/EXACT-MODULE-VERSIONS-INSTALL-TEST.md`), because only a version value changes. One `Install-Script` from the real Gallery on a clean VM, after the release, covers the new value.
+- **What changed:** the script's line 2 and `.NOTES`, OZOLogger's line in `Tests/Support/OZOTestPins.ps1` (`Exact` 1.2.2, `Older` 1.2.1, `Newer` 1.2.3), the unreleased 1.2.1 row of the CHANGELOG and the versions named in KNOWLEDGE.md. No other test file and no other script line.

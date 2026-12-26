@@ -1,5 +1,33 @@
 # Session log
 
+## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
+
+Agents: the consultant, Pshelly (pin move), Commela (README, CHANGELOG, DECISIONS and KNOWLEDGE wording), Contesta (official run and audit).
+- Pshelly: OZOLogger pin 1.2.1 to 1.2.2 (D34): script `:2` and `.NOTES`, `Tests/Support/OZOTestPins.ps1` (Exact 1.2.2 from tag `v1.2.2`, Older 1.2.1, Newer 1.2.3). Her `sed -i` turned three files to LF; restored to CRLF before any test ran.
+- Commela: one PSResourceGet sentence in the README (proven on PowerShell 7 with PSResourceGet 1.2.1 only), the CHANGELOG row, D33's "Answered since" line, KNOWLEDGE sentences split.
+- The human: the runner's exit 1 on any failure is confirmed; no "start a new PowerShell window" sentence in the README.
+- Contesta: green and sound. 520 passed, 4 skipped on 7 and 64-bit 5.1; 24, 0 skipped from 32-bit; PSSA 0. Mutants killed: CI122-M1 (line 2 back to 1.2.1), M1b (line 2 and `.NOTES`), M2 (`.NOTES` stale), M3 (pins `Exact` 1.2.1), M5a (`Newer` equal to `Exact`), R1 (all `exit 1` to the count), R1a (the old `exit $Result.FailedCount`), R2 (`exit 0`), R3 (`-ne` to `-gt`), R4 (`FailedCount -gt 0`), R5 (`-ge 0` to `-gt 0`), R6 (wrong skip number). Survived: M4a (`Older` 1.2.0, harmless), M4b (`Older` equal to `Exact`, green without `-ExpectedSkipped`), M4c (`Older` 1.2.3), M5b (`Newer` 1.2.1): her low finding F1.
+
+## 2026-12-26, second session (test findings; OZOLogger 1.2.2 first)
+
+Agents: the consultant, Pshelly (low test findings).
+- Pshelly: runner exits 1 on any failure, `-ExpectedSkipped`, `-Path`; `$PinnedRoot` removed on a throw; `OZOTestPins.ps1`; `Runner.Tests.ps1`. 518 passed, 6 skipped on 7 and 5.1; six 5.1 refusals ran from 32-bit 5.1. Not yet Contesta's run.
+- THREAT-MODEL.md reworded after PaulBlart's check (the pin limits accidents and drift).
+- The human: OZOLogger 1.2.2 (GPL-3.0-only) is released first and the pin moves to it. Pin places: script `:2`, `:69`; `Tests/Support/OZOTestPins.ps1:19` (`Exact` 1.2.2, `Older` 1.2.1, `Newer` 1.2.3); `CHANGELOG.md:5`; `KNOWLEDGE.md:10,33,35,37`; a new DECISIONS entry.
+
+## 2026-12-26 (consultant: member threat model agreed)
+
+- Agents: the consultant; PaulBlart (drafted the file and its report earlier the same day).
+- The member threat model agreed with the human, choice by choice (D32): tier Published; D25 in scope and still accepted; D9 reopens with D25.
+- The human withdrew D16 I4: every OZO Lab script will require exact module versions (not built).
+- Documentation only: no code changed, no suite run. The new file is ASCII; links checked.
+
+## 2026-12-25 (consultant: v1.2.0 released)
+
+- Agents: the consultant. The human approved the drafts.
+- PR #5 squash-merged as `a9dfa8845c542d5c87982e454b6923d9d6050e32`; release https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0 (tag checked: points at the merge commit). `development` rebuilt from `main` and force-pushed with lease.
+- The human published to the PowerShell Gallery. The consultant's nupkg check passed: id `ozo-lab-customize-isos`, version 1.2.0; dependencies OZO 1.10.0, OZOFiles 1.3.0, OZOLogger 1.2.1 = `#Requires`; signature Valid, thumbprint 19427FB7..., timestamped; script = `git -c core.autocrlf=false archive v1.2.0` + CRLF + signature block. The ISO customizers work (OZO Systems Automation STATUS, step 5) is told.
+
 ## 2026-12-25 (consultant: 1.2.0 pre-release reviews; decisions D30, D31)
 
 - Agents: the consultant, Commela (wording review), PaulBlart (security review). Both read only; the consultant applied the edits.

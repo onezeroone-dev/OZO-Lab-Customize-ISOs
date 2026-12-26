@@ -2,9 +2,9 @@
 
 **ISO customizers plan approved (the human, 2026-12-22):** This repo keeps its name, parameters, output and exit codes, but is slimmed to call OZO-Customize-Windows-ISOs and the new public OZO-Customize-Linux-ISOs (step 5a's characterization tests are done, 2026-12-25). Unchanged means exit codes, file names and locations, ACLs and message levels; wording may change (H10). Its PowerShell Linux ISO patcher is retired once rebuilt ISOs pass the same live Hyper-V Gen2 installs (H1). The Linux engine always runs unelevated in WSL; the elevated lab starts it as the desktop user (H3). Plan: `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md` ("The human's answers" and "Revised order of work"); progress in `claude/global-projects/ozo-systems-automation/STATUS.md`, step 5. This repo's own next steps below wait on that plan.
 
-Last handoff: 2026-12-25
+Last handoff: 2026-12-26, third session (1.2.1 ready on `development`: OZOLogger pin 1.2.2, D34; Contesta green and sound; waits for the human's go)
 
-**1.2.0 is on `development`, ready to release** (2026-12-25; the human answered 0a, D30; Commela's and PaulBlart's reviews done, wording applied). It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
+**Released: v1.2.0** (2026-12-25, PR #5, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0; **on the PowerShell Gallery, signed and verified** the same day, LOG.md). Decisions D30 (single file keeps repeats) and D31 (Catch fix in 5a/5b); Commela's and PaulBlart's reviews done. It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
 the **GPL-3.0-only** switch (LICENSE, `.COPYRIGHT`, `.NOTES`, README,
 CHANGELOG; 1.1.0 and earlier keep GPL-2.0-only) with four licence tests;
 the D6p test gap closed; Live tests opted into with `OZO_LIVE_TESTS=1`
@@ -20,23 +20,14 @@ unchanged since 2026-12-24.
 
 `ozo-lab-customize-isos.ps1` builds the two Windows ISOs and the AlmaLinux and
 Debian ones for OZO Lab (global project:
-`~/Git/Orchestrator/claude/global-projects/ozo-lab/`). **Released: v1.1.0**
-(2026-12-19, PR #4, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.1.0),
-published to the PowerShell Gallery by the human and verified by the
-consultant the same day. History: [LOG.md](LOG.md).
-
-**1.1.0 (D26) is finished and proven.** `SecureISO` also grants Read to
-`S-1-5-83-0` and the Hyper-V capability SID, so a Hyper-V VM can start from an
-ISO rebuilt after it was attached. The human reinstalled both Linux twins from
-1.1.0 ISOs built after the VMs existed: no extra step; Linny confirmed the ISOs
-carry `(A;;FR;;;S-1-5-83-0)`. The
-[plan](plans/ozo-lab-customize-isos-vm-read-access-plan-1.md) is complete.
+`~/Git/Orchestrator/claude/global-projects/ozo-lab/`). History: [LOG.md](LOG.md).
+**1.1.0 (D26, 2026-12-19) is finished and proven;** its text is in [HISTORY.md](HISTORY.md).
 
 **Tests:** `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
 equivalent (commands in [KNOWLEDGE.md](KNOWLEDGE.md)); Live tests need
 `$Env:OZO_LIVE_TESTS = "1"` (README). Last official run: Contesta,
-2026-12-25, 495 passed, 2 skipped (RQ3), exit 0 on 7.6.11 and 5.1, both
-also `-NonInteractive`; PSSA 0. Green and sound.
+2026-12-26, 520 passed, 4 skipped, exit 0 on 7.6.11 and 64-bit 5.1;
+PSSA 0. Green and sound (details under Next steps).
 
 ## Blocker
 
@@ -44,14 +35,22 @@ None.
 
 ## Next steps
 
-0. **Release 1.2.0**, in order:
-   a. Done 2026-12-25: the human keeps a single file's repeats (D30).
-   b. Done 2026-12-25: PaulBlart, OK to release (two Informational notes, documented in the README); Commela, wording applied (comments, help, README, CHANGELOG date, test comments). The runtime message nits at `:770` and `:1243` ("the key" singular) wait for 5a/5b (H10 allows it).
-   c. Optional, the human: the Hyper-V live test with the opt-in (creates
-      and removes a throwaway VM; auto mode refused it for an agent):
-      `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed`.
-   d. `merge-release` (tag `v1.2.0`; CHANGELOG rows aligned to 2026-12-25), the human publishes, the consultant verifies the nupkg;
-      then tell the ISO Customizers work "done".
+**1.2.1 is built on `development` and ready to release (2026-12-26, third session); it waits for the human's go.** The script requires exactly OZO 1.11.0, OZOLogger **1.2.2** and OZOFiles 1.4.0 (DECISIONS.md, D33 and D34). The README relies on `Install-Script` and has one PSResourceGet sentence (plan decision 10). The human confirmed that the test runner exits 1 on any failure, not the failure count. **Contesta's official run: green and sound** (2026-12-26): 520 passed, 4 skipped, exit 0 on 7 and 64-bit 5.1; `Requires.Tests.ps1` from 32-bit 5.1 24 passed, 0 skipped (every refusal case ran, which closes her earlier gap); PSSA 0; `Characterization.Tests.ps1` byte-identical to the last commit; mutants in LOG.md. Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-customize-isos-1.2.1-pin-1.2.2.md`. The four skips are the OZO and OZOFiles 5.1 refusal cases: those exact versions are installed for all users on `ZA-XPS-8940`. OZOLogger 1.2.2 is not installed there, so its refusal cases run; once it is, the count is 6.
+
+- **Release 1.2.1** (`merge-release` on the human's go; the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.2]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Then the clean-VM install from the real Gallery (`~/Git/Orchestrator/claude/global-projects/ozo-lab/STATUS.md`, step 8).
+- **Official runs always pass `-ExpectedSkipped`** (Contesta): 4 on this host now, 6 once OZOLogger 1.2.2 is installed for all users, 0 from 32-bit 5.1. Without it her mutant M4b (the older fake equal to the exact pin) stays green.
+- **After the release, Pshelly, low (Contesta F1):** nothing checks that `Older` is below `Exact` and `Newer` above it in `Tests/Support/OZOTestPins.ps1`. One `It -ForEach` over the three modules in `Requires.Tests.ps1`, comparing as `[Version]`; it must fail on her mutants M4b, M4c and M5b.
+
+
+**From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
+
+- **Commela:** match `SECURITY.md` to the agreed [THREAT-MODEL.md](THREAT-MODEL.md) (agreed 2026-12-26). The points to check are in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-customize-isos-member-model.md`, "For Commela".
+- **Record slips to fix (documentation only):** the report's "The record against itself and the code" (D27 reads as built but isn't; D23 before D22; D16 F3's owner half closed by D24; D4 says GPL-2.0-only).
+
+0. **Optional, the human:** the Hyper-V live test with the opt-in (creates
+   and removes a throwaway VM; auto mode refused it for an agent):
+   `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Path .\Tests\Live\VMReadAccess.Live.Tests.ps1 -TagFilter HyperV -Output Detailed`.
+   (1.2.0 is released and verified on the Gallery, 2026-12-25.)
 1. **In ISO plan step 5a/5b, fix the `OzoISO` constructor's missing `Catch`** (the human, 2026-12-25, D31): `ozo-lab-customize-isos.ps1`, the `OzoISO` build block is `Try`/`Finally` with no `Catch` (unlike `OzoLinuxISO`), and `TestISOName` and `TestExistingISO` run outside any `Try`; after the fix an unexpected exception fails only that ISO, later ISOs still build, results are logged, exit 1. Add a test that fails on the old code, and a CHANGELOG row.
 2. **Step 5a itself** waits on OZO-Customize-Windows-ISOs' windows part
    (global project STATUS, ISO customizers). The characterization file's
