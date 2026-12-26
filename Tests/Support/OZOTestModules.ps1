@@ -41,7 +41,7 @@ Function Export-OZOTestModuleFromTag {
         # Tag is missing; throw
         throw ("The repository " + $Repository + " has no tag " + $Tag + ", which holds the " + $Name + " version the script requires; run: git -C """ + $Repository + """ fetch --tags")
     }
-    # Archive the module's folder at the tag and extract it
+    # Tag exists; create the destination and archive the module's folder at the tag into it
     $null = New-Item -ItemType Directory -Path $Destination -Force
     $Archive = Join-Path -Path $Destination -ChildPath ($Name + ".zip")
     $GitOutput = @(& git -C $Repository archive --format=zip ("--output=" + $Archive) $Tag -- $Name 2>&1 | ForEach-Object { [String]$_ })
@@ -50,9 +50,12 @@ Function Export-OZOTestModuleFromTag {
         # Archive failed; throw with Git's output
         throw ("git archive of " + $Name + " at " + $Tag + " in " + $Repository + " failed: " + ($GitOutput -join " "))
     }
+    # Git is done; set the preference back to Stop
     $ErrorActionPreference = "Stop"
+    # Extract the archive into the destination and remove it
     Expand-Archive -LiteralPath $Archive -DestinationPath $Destination -Force
     Remove-Item -LiteralPath $Archive -Force
+    # Return
     return $Destination
 }
 
@@ -61,6 +64,7 @@ If ($null -eq (Get-Variable -Name OZOTestPinnedModule -Scope Global -ErrorAction
     # Not extracted; read the exact versions from the script's #Requires line
     $PinnedScript = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1"))
     $PinnedRequired = @([System.Management.Automation.Language.Parser]::ParseFile($PinnedScript, [ref]$null, [ref]$null).ScriptRequirements.RequiredModules)
+    # Set this session's new folder in the temporary folder, and an empty table for the modules
     $PinnedRoot = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ("OZO.Test.CustomizeISOs." + [Guid]::NewGuid().ToString("N"))
     $PinnedTable = [Ordered]@{}
     # Iterate over the modules in import order; each module's repository is cloned beside this repo
@@ -69,12 +73,14 @@ If ($null -eq (Get-Variable -Name OZOTestPinnedModule -Scope Global -ErrorAction
         @{ Name = "OZO"; Repository = "OZO-PowerShell-Module" }
         @{ Name = "OZOFiles"; Repository = "OZOFiles-PowerShell-Module" }
     )) {
+        # Get this module's entry from the script's #Requires line
         $PinnedEntry = @($PinnedRequired | Where-Object { $_.Name -eq $Pinned.Name })
         # Determine if the script doesn't require this module by exact version
         If ($PinnedEntry.Count -ne 1 -or $null -eq $PinnedEntry[0].RequiredVersion) {
             # No exact version; throw, because the tests can't tell which tag to take
             throw ("The script's #Requires doesn't name " + $Pinned.Name + " once with RequiredVersion, so the tests can't tell which version to test with.")
         }
+        # Set the version and its tag, and extract the module from that tag
         $PinnedVersion = [Version]$PinnedEntry[0].RequiredVersion
         $PinnedTag = "v" + $PinnedVersion
         $PinnedFolder = Export-OZOTestModuleFromTag -Repository ([System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath ("..\..\..\" + $Pinned.Repository)))) -Tag $PinnedTag -Name $Pinned.Name -Destination (Join-Path -Path $PinnedRoot -ChildPath ($Pinned.Name + "-" + $PinnedTag))
@@ -84,8 +90,10 @@ If ($null -eq (Get-Variable -Name OZOTestPinnedModule -Scope Global -ErrorAction
             # Wrong or missing manifest; throw
             throw ("The tag " + $PinnedTag + " of " + $Pinned.Repository + " doesn't hold " + $Pinned.Name + " " + $PinnedVersion + " at " + $Pinned.Name + "\" + $Pinned.Name + ".psd1.")
         }
+        # Add the module to the table
         $PinnedTable[$Pinned.Name] = [PSCustomObject]@{ Version = $PinnedVersion; Tag = $PinnedTag; Folder = $PinnedFolder; Base = (Split-Path -Path $PinnedManifest -Parent); Manifest = $PinnedManifest }
     }
+    # Keep the folder and the table for every test file in this session
     $global:OZOTestPinnedModule = [PSCustomObject]@{ Root = $PinnedRoot; Module = $PinnedTable }
     # Remove the folders that sessions started without Invoke-UnitTests.ps1 left more than a day ago; a younger one may belong to a run in progress
     Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter "OZO.Test.CustomizeISOs.*" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^OZO\.Test\.CustomizeISOs\.[0-9a-f]{32}$' -and $_.CreationTimeUtc -lt [DateTime]::UtcNow.AddDays(-1) } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
@@ -95,6 +103,7 @@ $script:OZOPinnedModule = $global:OZOTestPinnedModule.Module
 $script:OZODevModule = $script:OZOPinnedModule
 # Iterate over the modules to import each one, once per session; importing a module with classes again can hide mocks from them on 5.1
 ForEach ($ModuleName in $script:OZOPinnedModule.Keys) {
+    # Get the module's entry and the copies of it that are loaded
     $PinnedModule = $script:OZOPinnedModule[$ModuleName]
     $LoadedModule = @(Get-Module -Name $ModuleName)
     # Determine if the module isn't loaded yet
