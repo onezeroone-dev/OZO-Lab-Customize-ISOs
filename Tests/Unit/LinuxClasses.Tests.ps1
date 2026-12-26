@@ -1,7 +1,7 @@
 # Unit tests of the classes OzoISOBase, OzoISOPatch, OzoPublicKey and OzoLinuxISO on their own; the tests of whole runs of the script are in CustomizeISOs.Tests.ps1
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
-    # Import the development OZO and OZOFiles modules, whose functions the classes call
+    # Import the OZOLogger, OZO and OZOFiles modules at the exact versions the script requires, from their repositories' tags; the classes call their functions
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     # Load the classes from a copy of the script without its #Requires lines and its main part, so nothing, not even a mutant of the script, can start a real run here, where nothing is mocked
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath

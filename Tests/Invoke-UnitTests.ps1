@@ -2,7 +2,7 @@
     .SYNOPSIS
     Runs the OZO-Lab-Customize-ISOs unit tests.
     .DESCRIPTION
-    Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock the disk-image, DISM, file-move, oscdimg and mountvol commands and OZOLogger, so they need no elevation and never mount or build an ISO; they must not be run in an elevated session. They use the development OZO and OZOFiles modules, cloned beside this repo. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
+    Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock the disk-image, DISM, file-move, oscdimg and mountvol commands and OZOLogger, so they need no elevation and never mount or build an ISO; they must not be run in an elevated session. They take the OZO, OZOLogger and OZOFiles modules, at the exact versions the script requires, from the Git tags of the module repositories cloned beside this repo, so they need Git, and they never use a copy installed on this computer. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
 
     The script exits with 0 only when the whole run passed. Otherwise it exits with the number of failed tests, containers and blocks (at least 1), so a test file that fails to load also fails the run. It writes a warning naming each skipped test, with the reason given to Set-ItResult -Skipped -Because, if any; skipped tests don't change the exit code. It refuses to run in an elevated session, exiting with 1, so that a mock that fails to load can never mount or build an ISO.
     .PARAMETER Output
@@ -16,6 +16,7 @@
 #>
 
 # Parameters
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'Reads the one global that Tests\Support\OZOTestModules.ps1 sets, to remove the temporary folder it names.')]
 [CmdletBinding()]
 Param (
     [Parameter(Mandatory = $false)][ValidateSet("None", "Normal", "Detailed", "Diagnostic")][String]$Output = "Normal"
@@ -33,8 +34,16 @@ $Configuration = New-PesterConfiguration
 $Configuration.Run.Path = (Join-Path -Path $PSScriptRoot -ChildPath "Unit")
 $Configuration.Run.PassThru = $true
 $Configuration.Output.Verbosity = $Output
-# Run the tests
-$Result = Invoke-Pester -Configuration $Configuration
+# Try to run the tests
+Try {
+    $Result = Invoke-Pester -Configuration $Configuration
+} Finally {
+    # Determine if the tests extracted the modules the script requires into a temporary folder (Tests\Support\OZOTestModules.ps1)
+    If ($null -ne (Get-Variable -Name OZOTestPinnedModule -Scope Global -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $global:OZOTestPinnedModule.Root -PathType Container) -eq $true) {
+        # They did; remove that folder, and only that folder
+        Remove-Item -LiteralPath $global:OZOTestPinnedModule.Root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 # Iterate over the skipped tests; warn about each one, so a skip is never silent, without changing the exit code
 ForEach ($Test in @($Result.Skipped | Where-Object { $null -ne $_ })) {
     # Get the reason that Set-ItResult -Skipped -Because recorded; a test skipped with -Skip, or without -Because, records none

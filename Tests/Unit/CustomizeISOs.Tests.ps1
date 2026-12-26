@@ -8,11 +8,11 @@ BeforeAll {
         throw "Run the unit tests in a session that isn't elevated."
     }
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
-    # Import the development OZO and OZOFiles modules, whose functions the script calls; the CIM commands they use are mocked in the OZO module's scope below
+    # Import the OZOLogger, OZO and OZOFiles modules at the exact versions the script requires, from their repositories' tags; the script calls their functions, and the CIM commands they use are mocked in the OZO module's scope below
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
-    # Build the lines that make a child process import the same OZOLogger and development modules, in dependency order, without asking or printing "What if" under -Confirm or -WhatIf (powershell-pitfalls.md)
-    $script:ChildImports = "& { `$WhatIfPreference = `$false; `$ConfirmPreference = 'None'; " + ((@((Join-Path -Path (Get-Module -Name OZOLogger).ModuleBase -ChildPath "OZOLogger.psd1"), $script:OZODevModule["OZO"].Manifest, $script:OZODevModule["OZOFiles"].Manifest) | ForEach-Object { "Import-Module -Name '" + $_.Replace("'", "''") + "' -Global -ErrorAction Stop" }) -join "; ") + " }"
-    # Parse the script and write a copy without its #Requires lines, so it runs unelevated with the development modules imported above
+    # Build the lines that make a child process import the same three modules, in dependency order, without asking or printing "What if" under -Confirm or -WhatIf (powershell-pitfalls.md)
+    $script:ChildImports = "& { `$WhatIfPreference = `$false; `$ConfirmPreference = 'None'; " + ((@((Join-Path -Path (Get-Module -Name OZOLogger).ModuleBase -ChildPath "OZOLogger.psd1"), $script:OZOPinnedModule["OZO"].Manifest, $script:OZOPinnedModule["OZOFiles"].Manifest) | ForEach-Object { "Import-Module -Name '" + $_.Replace("'", "''") + "' -Global -ErrorAction Stop" }) -join "; ") + " }"
+    # Parse the script and write a copy without its #Requires lines, so it runs unelevated with the modules imported above
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $script:ParseErrors = $null
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:ScriptPath, [ref]$null, [ref]$script:ParseErrors)
@@ -153,8 +153,8 @@ Describe "Script file" {
         $Description.Trim().Length | Should -BeLessThan 4000
     }
 
-    It "has version 1.2.0, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-3.0-only copyright line" {
-        $script:Text | Should -Match '\.VERSION 1\.2\.0'
+    It "has version 1.2.1, its own GUID (the old script keeps 107291d5), the One Zero One author address and the GPL-3.0-only copyright line" {
+        $script:Text | Should -Match '(?m)^    \.VERSION 1\.2\.1\r?$'
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.GUID d9101d79-f7b2-4b87-9b79-d9c03f0ddcc8'
         $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 3 only (GPL-3.0-only).') + '\r?$')
@@ -162,7 +162,7 @@ Describe "Script file" {
     It "ends .NOTES with the copyright and GPL-3.0-only notice, version 3 only and never 'or later', because a Gallery install has no LICENSE file" {
         $Notes = $script:Ast.GetHelpContent().Notes
         $Notes | Should -Not -BeNullOrEmpty
-        # The licence paragraph is the last one, starting at its copyright line; other paragraphs may say "or later" of module versions
+        # The licence paragraph is the last one, starting at its copyright line
         $Index = $Notes.LastIndexOf("Copyright (C)")
         $Index | Should -BeGreaterThan 0
         $Notice = $Notes.Substring($Index) -replace '\s+', ' '
@@ -189,11 +189,25 @@ Describe "Script file" {
         $Sha.Dispose()
         $Hash | Should -Be "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
     }
-    It "requires elevation, Windows PowerShell 5.1, OZO 1.10.0, OZOFiles 1.3.0 and OZOLogger 1.2.1, in that order" {
+    It "requires elevation, Windows PowerShell 5.1, and exactly OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, in that order, so OZOFiles' own minimum for OZOLogger is met by the exact one (1.2.1)" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
-        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.Version }) | Should -Be @("OZO 1.10.0", "OZOFiles 1.3.0", "OZOLogger 1.2.1")
+        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.RequiredVersion }) | Should -Be @("OZO 1.11.0", "OZOLogger 1.2.1", "OZOFiles 1.4.0")
+        # RequiredVersion alone: a minimum, a maximum or a GUID would change what is accepted
+        @($Requirements.RequiredModules | Where-Object { $null -ne $_.Version -or $null -ne $_.MaximumVersion -or $null -ne $_.Guid }).Count | Should -Be 0
+        # The whole line, which Publish-Script reads for the PowerShell Gallery's dependencies; the script has no .REQUIREDMODULES
+        (Get-Content -LiteralPath $script:ScriptPath)[1] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}'
+        $script:Text | Should -Not -Match '\.REQUIREDMODULES'
+    }
+    It "names in .NOTES exactly the module versions that #Requires asks for, and never says 'or later' of a module (1.2.1)" {
+        $Notes = $script:Ast.GetHelpContent().Notes -replace '\s+', ' '
+        $Notes | Should -Match ([Regex]::Escape('It requires exactly version 1.11.0 of the OZO module, version 1.2.1 of the OZOLogger module and version 1.4.0 of the OZOFiles module, and refuses to start with any other version, even a newer one'))
+        $Notes | Should -Not -Match 'module[^.]*or later'
+        # Every x.y.z version beside a module's name in .NOTES is one that #Requires asks for
+        ForEach ($Module in $script:Ast.ScriptRequirements.RequiredModules) {
+            $Notes | Should -Match ("version " + [Regex]::Escape([String]$Module.RequiredVersion) + " of the " + $Module.Name + " module")
+        }
     }
     It "has no trailing whitespace" {
         @(Get-Content -LiteralPath $script:ScriptPath | Where-Object { $_ -match '[ \t]+$' }).Count | Should -Be 0

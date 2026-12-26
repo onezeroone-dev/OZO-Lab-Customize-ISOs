@@ -1,6 +1,6 @@
 # Live tests (tag HyperV): a Hyper-V VM can start from an ISO rebuilt after it was attached, when the ISO has the script's permissions (D26). They repeat the 2026-12-19 experiment with a throwaway Generation 2 VM named "OZO ISO ACL Test <8 hex>" (no disk, no network) and a tiny ISO in a new, uniquely named temp folder, and remove only that VM and that folder. They run only when asked for, with $Env:OZO_LIVE_TESTS set to 1, and skip with that reason otherwise. Once asked for, they need Hyper-V and an account that can manage it (a member of Hyper-V Administrators is enough; no elevation), and fail, naming what is missing, without them; to leave them out of a run of the whole Tests\Live folder, add -ExcludeTagFilter HyperV. They never touch a lab VM or the lab folder.
 BeforeAll {
-    # Import the development OZO and OZOFiles modules, whose functions the classes call, and the tiny-ISO helper
+    # Import the OZOLogger, OZO and OZOFiles modules at the exact versions the script requires, from their repositories' tags; the classes call their functions, and the tiny-ISO helper
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestISO.ps1")
     # Load the opt-in and requirement check shared by the live tests

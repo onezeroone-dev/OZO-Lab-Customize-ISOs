@@ -13,7 +13,7 @@ BeforeAll {
     If ((Test-Path -LiteralPath $script:Oscdimg) -eq $false) { $script:MountMissing.Add(("the Windows ADK Deployment Tools' oscdimg.exe at " + $script:Oscdimg)) }
     # The mount tests mount an ISO only when they were asked for and nothing they need is missing; AfterAll cleans up only then
     $script:MountReady = ($script:OZOLiveAsked -eq $true -and $script:MountMissing.Count -eq 0)
-    # Import the development OZO and OZOFiles modules, whose functions the classes call
+    # Import the OZOLogger, OZO and OZOFiles modules at the exact versions the script requires, from their repositories' tags; the classes call their functions
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
     # Load the script's classes from a copy without its #Requires lines, so OZOLogger needn't be installed
     $Text = Get-Content -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1") -Raw
