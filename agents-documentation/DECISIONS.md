@@ -214,3 +214,14 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** fix the `OzoISO` constructor's build block (`ozo-lab-customize-isos.ps1`, `Try`/`Finally` with no `Catch`, unlike `OzoLinuxISO`) so an unexpected exception in one Windows build is logged as that ISO's failure and the later ISOs still build; exit 1 as before. `TestISOName` and `TestExistingISO`, which run outside any `Try`, are covered too.
 - **When:** in ISO plan step 5a/5b, not in 1.2.0 (1.2.0 was audited green and sound as it is; the fix changes behaviour on a failure path and needs its own test, which the characterization file doesn't pin either way). Record it in the CHANGELOG then.
 - **Revisit if:** 5a removes the constructor's build block altogether; then the same guarantee goes to whatever calls OZO-Customize-Windows-ISOs.
+
+## D32: The member threat model, agreed; D16 I4 withdrawn (2026-12-26, the human)
+
+- **Decision:** [THREAT-MODEL.md](THREAT-MODEL.md) is agreed; tier **Published**. Drafted by PaulBlart with the code open (1.2.0); the consultant checked its claims against the code; the human decided each choice.
+- **D16 I4 is withdrawn.** Modules loaded by minimum version is no longer accepted: every OZO Lab script requires its modules by exact version (the human; this restores the OZO Lab overview's "Pins are exact, including dependencies", 2026-12-07/08). **Not built.** Costs named to the human: operators with only a newer module version are refused at start (a break for existing callers), a script release for each module release, new README install commands. Pshelly's opinion comes before the design.
+- **D9's reopening condition** is D25's: the earlier layout stops being supported.
+- **D25 is in scope:** a swap during a build has minutes, not milliseconds, so it isn't the race the shared model excludes. Accepted as before; no code change. The human judged it very unlikely on a one-person workstation.
+- **D26 stays an accepted-risk row** (its own condition is on record).
+- **Rule for old accepted findings (all four OZO Lab repos):** one whose attacker is out of scope since 2026-12-26 stays a row only if the record already has its own reopening condition; otherwise it is under "Noted, no change" (here: D11 residual, D16 F2, F3, F5 residual, I1, I3, D17, D20).
+- **Why:** `~/Git/Orchestrator/claude/knowledge/security-reviews.md`; choices and reasons in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-customize-isos-member-model.md`.
+- **Revisit if:** the shared model's scope changes.
