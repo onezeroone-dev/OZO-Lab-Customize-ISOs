@@ -16,6 +16,6 @@ Param ()
 # Return the expected versions, one line for each module
 return [Ordered]@{
     OZO       = @{ Exact = "1.11.0"; Older = "1.10.0"; Newer = "1.11.1" }
-    OZOLogger = @{ Exact = "1.2.1"; Older = "1.2.0"; Newer = "1.2.2" }
+    OZOLogger = @{ Exact = "1.2.2"; Older = "1.2.1"; Newer = "1.2.3" }
     OZOFiles  = @{ Exact = "1.4.0"; Older = "1.3.0"; Newer = "1.4.1" }
 }

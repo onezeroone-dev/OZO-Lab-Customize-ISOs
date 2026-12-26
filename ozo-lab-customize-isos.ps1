@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}
+#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.2"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
@@ -66,7 +66,7 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-ii-customize-the-installer-isos/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires exactly version 1.11.0 of the OZO module, version 1.2.1 of the OZOLogger module and version 1.4.0 of the OZOFiles module, and refuses to start with any other version, even a newer one; the exact versions can be installed beside others. For the Windows ISOs, it also requires the Windows ADK Deployment Tools. The Windows ISOs it builds contain Microsoft evaluation software, so Microsoft's licence terms for that software apply to them; don't publish them.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires exactly version 1.11.0 of the OZO module, version 1.2.2 of the OZOLogger module and version 1.4.0 of the OZOFiles module, and refuses to start with any other version, even a newer one; the exact versions can be installed beside others. For the Windows ISOs, it also requires the Windows ADK Deployment Tools. The Windows ISOs it builds contain Microsoft evaluation software, so Microsoft's licence terms for that software apply to them; don't publish them.
 
     For each Windows ISO, the script copies the build folder (Builds\Windows Client or Builds\Windows Server, where the operator edits the answer file and build scripts) into a new staging folder in the lab's Mount folder that only administrators can change. It copies without following junctions or symbolic links, refuses a build folder that is, or holds, one (the operator can turn a build folder into a junction), and never writes, moves or deletes anything in the build folder. It then mounts the evaluation ISO without a drive letter at a folder in the lab's Mount folder (for example C:\ozo-lab\Mount\microsoft-windows-client-evaluation), so it never appears in File Explorer as a drive, and copies its contents into the staging folder, where the ISO's files replace any of the operator's files with the same name. It keeps only the Windows edition the lab uses (index 1 of the client evaluation ISO, index 2 of the server evaluation ISO) and creates the ISO with oscdimg. The staging folder is removed at the end, even after a failure, so the build needs no more disk space than earlier versions, which copied the evaluation ISO into the build folder.
 

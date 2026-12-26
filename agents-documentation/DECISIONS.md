@@ -232,3 +232,13 @@ supersedes the old one, and note that in the old entry.
 - **OZOLogger is listed ahead of OZOFiles** so OZOFiles' own minimum is met by the exact logger and one logger loads (Pshelly's design; mutants prove the order is tested).
 - **Independent, for review:** `.NOTES` names the exact versions (the script changes with every pin anyway, and `Get-Help` is the only place a 5.1 operator can read the version the refusal leaves out; alternative: version-free like the README). The README troubleshooting entry gives `Install-Script -Name <script> -Force` only; PSResourceGet's `Install-PSResource -Reinstall` and `Update-Script` are not mentioned (alternative: add a sentence; parked in STATUS). The lead-in before the shared requirements sentences differs slightly between the three READMEs.
 - D32's "not built" is now built on `development`. The OZOFiles 1.4.0 change to `Test-OZOZoneIdentifier` shows nothing to an operator here (Inferred from the code, `ozo-lab-customize-isos.ps1:549-560`).
+- **Superseded in part by D34:** the OZOLogger pin is 1.2.2, not 1.2.1. The rest stands.
+- **Answered since (the human, plan decision 10, 2026-12-26):** the README troubleshooting entry now has one PSResourceGet sentence (`Install-PSResource -Name <script> -Reinstall`); `Update-Script` stays unmentioned.
+
+## D34: The OZOLogger pin is 1.2.2; replaces the OZOLogger half of D33 (2026-12-26, the human)
+
+- **Decided by the human:** OZOLogger 1.2.2 was released first, and the script requires it by `RequiredVersion` in place of 1.2.1. OZO 1.11.0 and OZOFiles 1.4.0 stay, and so does everything else in D33 (the order, the break, when a pin moves). The script's version stays 1.2.1; it isn't released yet, so no release ever required OZOLogger 1.2.1 exactly.
+- **Why:** OZOLogger 1.2.2 is GPL-3.0-only, like the script, and it has the truncation fix (OZOLogger's I1).
+- **Cost:** one more release, OZOLogger's, before the three OZO Lab script releases.
+- **Not repeated:** the lab-VM install test (`~/Git/Orchestrator/claude/global-projects/ozo-lab/EXACT-MODULE-VERSIONS-INSTALL-TEST.md`), because only a version value changes. One `Install-Script` from the real Gallery on a clean VM, after the release, covers the new value.
+- **What changed:** the script's line 2 and `.NOTES`, OZOLogger's line in `Tests/Support/OZOTestPins.ps1` (`Exact` 1.2.2, `Older` 1.2.1, `Newer` 1.2.3), the unreleased 1.2.1 row of the CHANGELOG and the versions named in KNOWLEDGE.md. No other test file and no other script line.

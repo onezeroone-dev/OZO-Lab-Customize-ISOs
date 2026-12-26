@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
+
+Agents: the consultant, Pshelly (pin move), Commela (README, CHANGELOG, DECISIONS and KNOWLEDGE wording), Contesta (official run and audit).
+- Pshelly: OZOLogger pin 1.2.1 to 1.2.2 (D34): script `:2` and `.NOTES`, `Tests/Support/OZOTestPins.ps1` (Exact 1.2.2 from tag `v1.2.2`, Older 1.2.1, Newer 1.2.3). Her `sed -i` turned three files to LF; restored to CRLF before any test ran.
+- Commela: one PSResourceGet sentence in the README (proven on PowerShell 7 with PSResourceGet 1.2.1 only), the CHANGELOG row, D33's "Answered since" line, KNOWLEDGE sentences split.
+- The human: the runner's exit 1 on any failure is confirmed; no "start a new PowerShell window" sentence in the README.
+- Contesta: green and sound. 520 passed, 4 skipped on 7 and 64-bit 5.1; 24, 0 skipped from 32-bit; PSSA 0. Mutants killed: CI122-M1 (line 2 back to 1.2.1), M1b (line 2 and `.NOTES`), M2 (`.NOTES` stale), M3 (pins `Exact` 1.2.1), M5a (`Newer` equal to `Exact`), R1 (all `exit 1` to the count), R1a (the old `exit $Result.FailedCount`), R2 (`exit 0`), R3 (`-ne` to `-gt`), R4 (`FailedCount -gt 0`), R5 (`-ge 0` to `-gt 0`), R6 (wrong skip number). Survived: M4a (`Older` 1.2.0, harmless), M4b (`Older` equal to `Exact`, green without `-ExpectedSkipped`), M4c (`Older` 1.2.3), M5b (`Newer` 1.2.1): her low finding F1.
+
 ## 2026-12-26, second session (test findings; OZOLogger 1.2.2 first)
 
 Agents: the consultant, Pshelly (low test findings).
