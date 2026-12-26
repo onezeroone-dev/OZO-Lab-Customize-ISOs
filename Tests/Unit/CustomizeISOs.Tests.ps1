@@ -1,7 +1,12 @@
 # Parameters
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'The mocks run inside the script under test, where $script: is that script''s scope; the globals hold the fake log and exit code and are removed in AfterAll.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'Pin', Justification = 'Set in BeforeDiscovery and used in the -ForEach data of two tests in "Script file", in other script blocks, which the rule does not follow.')]
 Param ()
 
+BeforeDiscovery {
+    # Get the module versions the tests expect the script to require, for the test names; they are written out in Tests\Support\OZOTestPins.ps1, the one place to change when a pin moves, and never read from the script
+    $Pin = & (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestPins.ps1")
+}
 BeforeAll {
     # Refuse to run elevated, so a mock that failed to load can never mount or build an ISO
     If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -eq $true) {
@@ -189,20 +194,20 @@ Describe "Script file" {
         $Sha.Dispose()
         $Hash | Should -Be "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
     }
-    It "requires elevation, Windows PowerShell 5.1, and exactly OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, in that order, so OZOFiles' own minimum for OZOLogger is met by the exact one (1.2.1)" {
+    It "requires elevation, Windows PowerShell 5.1, and exactly OZO <Pin.OZO.Exact>, OZOLogger <Pin.OZOLogger.Exact> and OZOFiles <Pin.OZOFiles.Exact>, in that order, so OZOFiles' own minimum for OZOLogger is met by the exact one (1.2.1)" -ForEach @(@{ Pin = $Pin }) {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
-        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.RequiredVersion }) | Should -Be @("OZO 1.11.0", "OZOLogger 1.2.1", "OZOFiles 1.4.0")
+        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.RequiredVersion }) | Should -Be @(("OZO " + $Pin.OZO.Exact), ("OZOLogger " + $Pin.OZOLogger.Exact), ("OZOFiles " + $Pin.OZOFiles.Exact))
         # RequiredVersion alone: a minimum, a maximum or a GUID would change what is accepted
         @($Requirements.RequiredModules | Where-Object { $null -ne $_.Version -or $null -ne $_.MaximumVersion -or $null -ne $_.Guid }).Count | Should -Be 0
         # The whole line, which Publish-Script reads for the PowerShell Gallery's dependencies; the script has no .REQUIREDMODULES
-        (Get-Content -LiteralPath $script:ScriptPath)[1] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}'
+        (Get-Content -LiteralPath $script:ScriptPath)[1] | Should -BeExactly ('#Requires -Modules @{ModuleName="OZO";RequiredVersion="' + $Pin.OZO.Exact + '"},@{ModuleName="OZOLogger";RequiredVersion="' + $Pin.OZOLogger.Exact + '"},@{ModuleName="OZOFiles";RequiredVersion="' + $Pin.OZOFiles.Exact + '"}')
         $script:Text | Should -Not -Match '\.REQUIREDMODULES'
     }
-    It "names in .NOTES exactly the module versions that #Requires asks for, and never says 'or later' of a module (1.2.1)" {
+    It "names in .NOTES exactly the module versions that #Requires asks for, and never says 'or later' of a module (1.2.1)" -ForEach @(@{ Pin = $Pin }) {
         $Notes = $script:Ast.GetHelpContent().Notes -replace '\s+', ' '
-        $Notes | Should -Match ([Regex]::Escape('It requires exactly version 1.11.0 of the OZO module, version 1.2.1 of the OZOLogger module and version 1.4.0 of the OZOFiles module, and refuses to start with any other version, even a newer one'))
+        $Notes | Should -Match ([Regex]::Escape('It requires exactly version ' + $Pin.OZO.Exact + ' of the OZO module, version ' + $Pin.OZOLogger.Exact + ' of the OZOLogger module and version ' + $Pin.OZOFiles.Exact + ' of the OZOFiles module, and refuses to start with any other version, even a newer one'))
         $Notes | Should -Not -Match 'module[^.]*or later'
         # Every x.y.z version beside a module's name in .NOTES is one that #Requires asks for
         ForEach ($Module in $script:Ast.ScriptRequirements.RequiredModules) {

@@ -1,4 +1,14 @@
 # Tests of the script's #Requires module prerequisites and exit codes, in a -File child of each edition (1.0.2), with the exact module versions the script requires since 1.2.1, taken from the module repositories' Git tags
+# Parameters
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'Refusals', Justification = 'Set in BeforeDiscovery and used as the -ForEach data of the RQ3 test, in another script block, which the rule does not follow.')]
+Param ()
+
+BeforeDiscovery {
+    # Get the module versions the tests expect the script to require; they are written out in Tests\Support\OZOTestPins.ps1, the one place to change when a pin moves, and never read from the script
+    $Pin = & (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestPins.ps1")
+    # Build the refusal cases: each module offered only at the release before the exact version, then only at a version just after it
+    $Refusals = @(ForEach ($Kind in @("Older", "Newer")) { ForEach ($Name in $Pin.Keys) { @{ Name = $Name; Kind = $Kind.ToLowerInvariant(); Other = $Pin[$Name][$Kind]; Exact = $Pin[$Name].Exact } } })
+}
 BeforeAll {
     # Refuse to run elevated, so the child, which runs without its elevation line, can never reach anything an administrator could change
     If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -eq $true) {
@@ -6,6 +16,8 @@ BeforeAll {
     }
     # Extract and import the modules at the versions the script requires; the child loads the same extracted copies through #Requires, and every test file's session stays the same
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestModules.ps1")
+    # Get the module versions the tests expect the script to require (Tests\Support\OZOTestPins.ps1)
+    $script:Pin = & (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestPins.ps1")
     $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-customize-isos.ps1")).ProviderPath
     $script:Lines = [System.IO.File]::ReadAllLines($script:ScriptPath)
     $script:Root = Join-Path -Path $TestDrive -ChildPath "Child"
@@ -24,7 +36,7 @@ BeforeAll {
     }
     $script:LoggerBody = 'Function New-OZOLogger { $Logger = [PSCustomObject]@{}; $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ([String]$Message, [String]$Level) [Console]::WriteLine("LOG " + $Level + ": " + $Message) }; $Logger }'
     # The fake OZOLogger has the version the script requires, so most tests can read the script's messages as LOG lines; the "real modules" tests use the real one
-    $script:LoggerFolder = New-FakeModule -Folder "Logger" -Name "OZOLogger" -Version "1.2.1" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $script:LoggerBody
+    $script:LoggerFolder = New-FakeModule -Folder "Logger" -Name "OZOLogger" -Version $script:Pin.OZOLogger.Exact -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $script:LoggerBody
     # Write a copy of an extracted module under Root\<Folder>\<Name>\<Version>, with only the version in its manifest changed, so the copy works exactly as the version the script requires and a script that accepted it would run to its end
     Function New-RenumberedModule {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes files under the Pester TestDrive only.')]
@@ -44,19 +56,20 @@ BeforeAll {
     }
     # Create the versions that the refusal tests offer in place of the exact one: the versions released just before (what an operator who installed before 1.2.1 has; fakes, because a script that accepted them is the 1.2.0 script, which the newer-version tests catch), and a version just after each, which a script that asked for a minimum would load and run
     $script:OtherFolder = @{
-        "OZO older"       = New-FakeModule -Folder "OlderOZO" -Name "OZO" -Version "1.10.0" -Guid "c3ef00b7-bd75-482f-bbe1-9291799943b9" -Body 'Function Get-OZOFakeOld { "old" }'
-        "OZOLogger older" = New-FakeModule -Folder "OlderLogger" -Name "OZOLogger" -Version "1.2.0" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $script:LoggerBody
-        "OZOFiles older"  = New-FakeModule -Folder "OlderOZOFiles" -Name "OZOFiles" -Version "1.3.0" -Guid "dbf0be63-db6e-44cd-bed5-57460b52b64f" -Body 'Function Test-OZOPath { $true }'
-        "OZO newer"       = New-RenumberedModule -Folder "NewerOZO" -Name "OZO" -Version "1.11.1"
+        "OZO older"       = New-FakeModule -Folder "OlderOZO" -Name "OZO" -Version $script:Pin.OZO.Older -Guid "c3ef00b7-bd75-482f-bbe1-9291799943b9" -Body 'Function Get-OZOFakeOld { "old" }'
+        "OZOLogger older" = New-FakeModule -Folder "OlderLogger" -Name "OZOLogger" -Version $script:Pin.OZOLogger.Older -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $script:LoggerBody
+        "OZOFiles older"  = New-FakeModule -Folder "OlderOZOFiles" -Name "OZOFiles" -Version $script:Pin.OZOFiles.Older -Guid "dbf0be63-db6e-44cd-bed5-57460b52b64f" -Body 'Function Test-OZOPath { $true }'
+        "OZO newer"       = New-RenumberedModule -Folder "NewerOZO" -Name "OZO" -Version $script:Pin.OZO.Newer
         # The newer OZOLogger is a fake, not a renumbered copy: the real one writes to the Windows Event Log, and a script that accepted it would run
-        "OZOLogger newer" = New-FakeModule -Folder "NewerLogger" -Name "OZOLogger" -Version "1.2.2" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $script:LoggerBody
-        "OZOFiles newer"  = New-RenumberedModule -Folder "NewerOZOFiles" -Name "OZOFiles" -Version "1.4.1"
+        "OZOLogger newer" = New-FakeModule -Folder "NewerLogger" -Name "OZOLogger" -Version $script:Pin.OZOLogger.Newer -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $script:LoggerBody
+        "OZOFiles newer"  = New-RenumberedModule -Folder "NewerOZOFiles" -Name "OZOFiles" -Version $script:Pin.OZOFiles.Newer
     }
     $script:SystemModules = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\Modules"
 
     # Write the child copy: the script without its elevation line, so it runs unelevated, with stubs before its main part; the CIM and event log stubs are global functions, which the modules' own calls find before the real cmdlets, and print a marker, so a passing run proves the stub answered and the real OZOLogger writes no event; every command that changes the computer throws
     $script:Lines[0] | Should -BeExactly "#Requires -Version 5.1"
-    $script:Lines[1] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}'
+    # The whole line, in the script's order (OZO, OZOLogger, OZOFiles), with the versions the tests expect
+    $script:Lines[1] | Should -BeExactly ('#Requires -Modules @{ModuleName="OZO";RequiredVersion="' + $script:Pin.OZO.Exact + '"},@{ModuleName="OZOLogger";RequiredVersion="' + $script:Pin.OZOLogger.Exact + '"},@{ModuleName="OZOFiles";RequiredVersion="' + $script:Pin.OZOFiles.Exact + '"}')
     $script:Lines[2] | Should -BeExactly "#Requires -RunAsAdministrator"
     $Stub = [System.Collections.Generic.List[String]]::new()
     $Stub.Add('# --- TEST STUBS ---')
@@ -128,23 +141,24 @@ BeforeAll {
 }
 
 Describe "Module prerequisites and exit codes under #Requires, in a -File child (1.0.2; exact versions since 1.2.1)" -ForEach @(
-    @{ HostName = "Windows PowerShell 5.1"; Key = "51" }
-    @{ HostName = "PowerShell 7"; Key = "7" }
+    @{ HostName = "Windows PowerShell 5.1"; Key = "51"; Pin = $Pin }
+    @{ HostName = "PowerShell 7"; Key = "7"; Pin = $Pin }
 ) {
     BeforeAll {
         $script:Exe = $(If ($Key -eq "51") { $script:PowerShell51 } Else { [String]($script:PowerShell7 | Select-Object -First 1) })
         # The exact OZO and OZOFiles from their tags, with the fake OZOLogger of the exact version, or with the real one from its tag
         $script:GoodFolders = @($script:LoggerFolder, $script:OZOPinnedModule["OZO"].Folder, $script:OZOPinnedModule["OZOFiles"].Folder)
         $script:RealFolders = @($script:OZOPinnedModule["OZOLogger"].Folder, $script:OZOPinnedModule["OZO"].Folder, $script:OZOPinnedModule["OZOFiles"].Folder)
-        $script:FakeLoggerLine = "(?m)^STUB MODULE OZOLogger 1\.2\.1 " + [Regex]::Escape((Join-Path -Path $script:LoggerFolder -ChildPath "OZOLogger\1.2.1")) + "\s*$"
+        $script:FakeLoggerLine = "(?m)^STUB MODULE OZOLogger " + [Regex]::Escape($script:Pin.OZOLogger.Exact) + " " + [Regex]::Escape((Join-Path -Path $script:LoggerFolder -ChildPath ("OZOLogger\" + $script:Pin.OZOLogger.Exact))) + "\s*$"
     }
     BeforeEach {
         If ([String]::IsNullOrEmpty($script:Exe) -eq $true) { Set-ItResult -Skipped -Because "PowerShell 7 isn't installed" }
     }
-    It "takes the modules from the tags of the versions the script requires: OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0" {
-        @($script:OZOPinnedModule.Keys | ForEach-Object { $_ + " " + $script:OZOPinnedModule[$_].Version + " " + $script:OZOPinnedModule[$_].Tag }) | Should -Be @("OZOLogger 1.2.1 v1.2.1", "OZO 1.11.0 v1.11.0", "OZOFiles 1.4.0 v1.4.0")
+    It "takes the modules from the tags of the versions the script requires: OZO <Pin.OZO.Exact>, OZOLogger <Pin.OZOLogger.Exact> and OZOFiles <Pin.OZOFiles.Exact>" {
+        # In import order (OZOLogger, OZO, OZOFiles), each with the tag of its version: the letter v, then the version
+        @($script:OZOPinnedModule.Keys | ForEach-Object { $_ + " " + $script:OZOPinnedModule[$_].Version + " " + $script:OZOPinnedModule[$_].Tag }) | Should -Be @(@("OZOLogger", "OZO", "OZOFiles") | ForEach-Object { $_ + " " + $script:Pin[$_].Exact + " v" + $script:Pin[$_].Exact })
     }
-    It "RQ1 <HostName>: loads exactly OZO 1.11.0 and OZOFiles 1.4.0 from their tags through #Requires, never another copy, finds the desktop account through the stub, and exits 0 when -WhatIf builds nothing" {
+    It "RQ1 <HostName>: loads exactly OZO <Pin.OZO.Exact> and OZOFiles <Pin.OZOFiles.Exact> from their tags through #Requires, never another copy, finds the desktop account through the stub, and exits 0 when -WhatIf builds nothing" {
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $script:GoodFolders -Arguments @("-AD", "-WhatIf", "-LabPath", $script:Lab)
         $Run.Out | Should -Match (Get-PinnedLine -Name "OZO")
         $Run.Out | Should -Match (Get-PinnedLine -Name "OZOFiles")
@@ -164,14 +178,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Run.Out | Should -Not -Match "STUB: unexpected"
         $Run.Code | Should -Be 1
     }
-    It "RQ3 <HostName>: refuses to run, exiting 1, with only the <Kind> <Name> <Other> instead of exactly <Exact>, where 1.2.0 would have run" -ForEach @(
-        @{ Name = "OZO"; Kind = "older"; Other = "1.10.0"; Exact = "1.11.0" }
-        @{ Name = "OZOLogger"; Kind = "older"; Other = "1.2.0"; Exact = "1.2.1" }
-        @{ Name = "OZOFiles"; Kind = "older"; Other = "1.3.0"; Exact = "1.4.0" }
-        @{ Name = "OZO"; Kind = "newer"; Other = "1.11.1"; Exact = "1.11.0" }
-        @{ Name = "OZOLogger"; Kind = "newer"; Other = "1.2.2"; Exact = "1.2.1" }
-        @{ Name = "OZOFiles"; Kind = "newer"; Other = "1.4.1"; Exact = "1.4.0" }
-    ) {
+    It "RQ3 <HostName>: refuses to run, exiting 1, with only the <Kind> <Name> <Other> instead of exactly <Exact>, where 1.2.0 would have run" -ForEach $Refusals {
         # The other two modules are the exact ones; this one is offered only at the other version, which the child must find, or the test would prove nothing
         $OtherFolder = $script:OtherFolder[($Name + " " + $Kind)]
         Join-Path -Path $OtherFolder -ChildPath ($Name + "\" + $Other + "\" + $Name + ".psd1") | Should -Exist

@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-12-26, second session (test findings; OZOLogger 1.2.2 first)
+
+Agents: the consultant, Pshelly (low test findings).
+- Pshelly: runner exits 1 on any failure, `-ExpectedSkipped`, `-Path`; `$PinnedRoot` removed on a throw; `OZOTestPins.ps1`; `Runner.Tests.ps1`. 518 passed, 6 skipped on 7 and 5.1; six 5.1 refusals ran from 32-bit 5.1. Not yet Contesta's run.
+- THREAT-MODEL.md reworded after PaulBlart's check (the pin limits accidents and drift).
+- The human: OZOLogger 1.2.2 (GPL-3.0-only) is released first and the pin moves to it. Pin places: script `:2`, `:69`; `Tests/Support/OZOTestPins.ps1:19` (`Exact` 1.2.2, `Older` 1.2.1, `Newer` 1.2.3); `CHANGELOG.md:5`; `KNOWLEDGE.md:10,33,35,37`; a new DECISIONS entry.
+
 ## 2026-12-26 (consultant: member threat model agreed)
 
 - Agents: the consultant; PaulBlart (drafted the file and its report earlier the same day).

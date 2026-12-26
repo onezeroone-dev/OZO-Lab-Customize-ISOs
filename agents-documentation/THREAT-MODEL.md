@@ -36,11 +36,16 @@ builds from (D2, 2026-12-05).
   anything but a key reaching the ISO.
 
 - **The modules the script loads into the elevated run** (OZO, OZOFiles,
-  OZOLogger). They are required by minimum version, not an exact one, so
-  a newer version published under those names is loaded at the operator's
-  next update. This was accepted for OZOLogger on 2026-12-10 (D16 I4);
-  the human withdrew that on 2026-12-26 and decided that the script will
-  require exact versions. Not built yet; open until it is.
+  OZOLogger). From version 1.2.1 the script requires an exact version of
+  each, and `Install-Script` installs those versions beside any others.
+  This limits accidents and drift: a newer version published under those
+  names isn't loaded until a release of this script moves the pin. It
+  isn't a defence against someone who can publish as the author, who can
+  publish this script with any pin. It is a version number, not a hash:
+  nothing checks a module's files or signature when it loads. A fix in a
+  module reaches operators only with a release of this script. (A minimum
+  version was accepted for OZOLogger on 2026-12-10, D16 I4; withdrawn on
+  2026-12-26.)
 
 ## Out of scope
 
@@ -142,3 +147,13 @@ accepted the finding before that.
   (Informational I-2; review of 2026-12-25). Precondition: a developer
   leaves it set, and a later test run changes their computer. The README
   says to set it for one session.
+- **A module with the required version number in a folder that comes
+  earlier on the module path is loaded in place of the installed one**
+  (review of 2026-12-26). Precondition: write access to the module
+  folders or the module path of the account that runs the script, which
+  is that account or an administrator. (out of scope)
+- **In a PowerShell session that has also loaded a newer version of a
+  required module** (by `Import-Module`, or by calling a command that
+  only the newer version has), **a later run in that session calls the
+  newer version** (Informational; review of 2026-12-26). Precondition:
+  none; no attacker. A new session loads only the required versions.
