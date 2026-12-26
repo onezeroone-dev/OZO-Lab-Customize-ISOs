@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-12-26, fourth session (v1.2.1 released)
+
+Agents: the consultant.
+- `merge-release` on the human's go: PR #6 squash-merged (merge `b857693`), release v1.2.1 (https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.1), the tag fetched and equal to the merge commit, `development` rebuilt from `main`. Pre-merge checks: repo settings on, Gallery description under 4000 characters, README credit and copyright line current. Contesta's test findings stay for Pshelly after the release (the human's decision).
+- Not yet: the Gallery publish (the human), the consultant's package check, the clean-VM install.
+
 ## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
 
 Agents: the consultant, Pshelly (pin move), Commela (README, CHANGELOG, DECISIONS and KNOWLEDGE wording), Contesta (official run and audit).
