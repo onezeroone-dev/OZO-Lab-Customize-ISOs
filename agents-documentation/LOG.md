@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-12-26, sixth session (`SECURITY.md` matched to the threat model)
+
+Agents: the consultant, Commela.
+- `SECURITY.md` gained "Attacks from accounts on the same computer" and the earlier layout's changeable answer files; D4, D16, D23 and D27 got dated notes; private paths left the public threat model (the human).
+- Documentation only: no suite run.
+
 ## 2026-12-26, fifth session (housekeeping)
 
 Agents: the consultant. Documentation only: finished text moved from STATUS.md to HISTORY.md, word for word. No code changed, no suite run.

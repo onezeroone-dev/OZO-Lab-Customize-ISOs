@@ -2,7 +2,7 @@
 
 **ISO customizers plan approved (the human, 2026-12-22):** This repo keeps its name, parameters, output and exit codes, but is slimmed to call OZO-Customize-Windows-ISOs and the new public OZO-Customize-Linux-ISOs (step 5a's characterization tests are done, 2026-12-25). Unchanged means exit codes, file names and locations, ACLs and message levels; wording may change (H10). Its PowerShell Linux ISO patcher is retired once rebuilt ISOs pass the same live Hyper-V Gen2 installs (H1). The Linux engine always runs unelevated in WSL; the elevated lab starts it as the desktop user (H3). Plan: `~/Git/Orchestrator/claude/plans/ozo-systems-automation-iso-customizers-plan-1.md` ("The human's answers" and "Revised order of work"); progress in `claude/global-projects/ozo-systems-automation/STATUS.md`, step 5. This repo's own next steps below wait on that plan.
 
-Last handoff: 2026-12-26, fifth session (housekeeping only; before it, fourth session: v1.2.1 released, on the Gallery and verified; the install test from the real Gallery passed; Contesta's F1 closed, green and sound)
+Last handoff: 2026-12-26, sixth session (`SECURITY.md` matched to the agreed threat model; documentation only). Before it, fifth session (housekeeping only; before it, fourth session: v1.2.1 released, on the Gallery and verified; the install test from the real Gallery passed; Contesta's F1 closed, green and sound)
 
 **Released: v1.2.1** (2026-12-26, PR #6, merge `b857693`,
 https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.1;
@@ -34,7 +34,7 @@ None.
 
 ## Next steps
 
-- **Official runs always pass `-ExpectedSkipped`** (Contesta): 4 on this host now, 6 once OZOLogger 1.2.2 is installed for all users, 0 from 32-bit 5.1. Without it her mutant M4b (the older fake equal to the exact pin) stays green.
+- **Official runs always pass `-ExpectedSkipped`** (Contesta): 6 on this host, expected since OZOLogger 1.2.2 was installed for all users on 2026-12-26 (4 before; not run yet), 0 from 32-bit 5.1. Without it her mutant M4b (the older fake equal to the exact pin) stays green.
 - **Mutate a scratch copy, never the repo's pins file** (Contesta's note).
 
 
