@@ -2,10 +2,11 @@
 
 ## 2026-12-26, fourth session (v1.2.1 released)
 
-Agents: the consultant.
+Agents: the consultant, Pshelly (the pins' order test), Contesta (official run and audit).
 - `merge-release` on the human's go: PR #6 squash-merged (merge `b857693`), release v1.2.1 (https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.1), the tag fetched and equal to the merge commit, `development` rebuilt from `main`. Pre-merge checks: repo settings on, Gallery description under 4000 characters, README credit and copyright line current. Contesta's test findings stay for Pshelly after the release (the human's decision).
 - The human published v1.2.1 to the PowerShell Gallery the same day. The consultant's nupkg check passed (Windows PowerShell 5.1, unelevated, the package downloaded from `api/v2/package`): id and version; dependencies OZO `[1.11.0]`, OZOLogger `[1.2.2]`, OZOFiles `[1.4.0]`, equal to the tag's `#Requires` line; signature Valid, the Sectigo certificate, timestamped; the script before its signature block byte-identical to `git archive` of `v1.2.1`.
-- Not yet: the clean-VM install from the real Gallery.
+- **Install test from the real Gallery: passed** (the consultant; the OZO AD Lab Windows 11 client, Windows PowerShell 5.1.26100.10248, PowerShellGet 1.0.0.1, which had only OZO 1.10.0 and OZOLogger 1.2.1). `Install-Script -Name ozo-lab-customize-isos -Force` installed 1.2.1 (signature Valid) and OZO 1.11.0, OZOLogger 1.2.2 and OZOFiles 1.4.0 beside the older versions; `-WhatIf` then ran to "Process complete", exit 0. With the three pinned versions deleted the script was refused by `#Requires`, exit 1; `Install-PSResource -Name ozo-lab-customize-isos -Reinstall` (PSResourceGet 1.3.1 on 5.1) exited 0 and brought the modules back, and the script ran as before. So the README's PSResourceGet sentence holds on Windows PowerShell 5.1. Not run: PowerShell 7 on this pass (step 3's local-repository test covered it).
+- Pshelly closed Contesta's F1 (the pins' order test, three tests). Contesta's official run: green and sound; 523 passed, 4 skipped on 7 and 64-bit 5.1 (`-ExpectedSkipped 4`), 27 and 0 from 32-bit, PSSA 0. Mutants: CI121T-M4b (`Older` equal to `Exact`), M4c (`Older` 1.2.3), M5b (`Newer` 1.2.1), M6a (no `Older`), all killed on 7 and 64-bit 5.1; M6b (no `Newer`) killed on 7; M7 (OZO `Older` 1.9.1 and OZOFiles `Newer` 1.4.0): the OZOFiles half killed, the OZO half survived as expected (the old M4a, harmless). A usage limit stopped her once; resumed, same tree (her diff hash).
 
 ## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
 

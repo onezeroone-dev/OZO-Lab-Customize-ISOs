@@ -140,6 +140,23 @@ BeforeAll {
     }
 }
 
+Describe "The versions the refusal tests offer (Tests\Support\OZOTestPins.ps1)" {
+    # The three module names are written out, so a module missing from the pins file fails here; the versions are read when the test runs
+    It "offers an Older <Name> below the Exact version and a Newer one above it, compared as versions" -ForEach @(
+        @{ Name = "OZO" }
+        @{ Name = "OZOLogger" }
+        @{ Name = "OZOFiles" }
+    ) {
+        # Parse each as a version, which throws on a missing or malformed one; a cast would turn a missing one into $null, and a comparison with $null passes (powershell-pitfalls.md: vacuous assertions)
+        $Exact = [Version]::Parse([String]$script:Pin[$Name].Exact)
+        $Older = [Version]::Parse([String]$script:Pin[$Name].Older)
+        $Newer = [Version]::Parse([String]$script:Pin[$Name].Newer)
+        # An Older equal to Exact makes the refusal tests skip on their own fake, and a Newer at or below Exact can't tell RequiredVersion from a minimum
+        $Older | Should -BeLessThan $Exact -Because ("the refusal tests offer " + $Name + " " + $Older + " as the release before " + $Exact)
+        $Newer | Should -BeGreaterThan $Exact -Because ("the refusal tests offer " + $Name + " " + $Newer + " as a version after " + $Exact)
+    }
+}
+
 Describe "Module prerequisites and exit codes under #Requires, in a -File child (1.0.2; exact versions since 1.2.1)" -ForEach @(
     @{ HostName = "Windows PowerShell 5.1"; Key = "51"; Pin = $Pin }
     @{ HostName = "PowerShell 7"; Key = "7"; Pin = $Pin }
