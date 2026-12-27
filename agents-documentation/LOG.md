@@ -3,7 +3,7 @@
 ## 2026-12-26, sixth session (`SECURITY.md` matched to the threat model)
 
 Agents: the consultant, Commela.
-- `SECURITY.md` gained "Attacks from accounts on the same computer" and the earlier layout's changeable answer files; D4, D16, D23 and D27 got dated notes; private paths left the public threat model (the human).
+- `SECURITY.md` gained "Attacks from accounts on the same computer" and the earlier layout's changeable answer files; D4, D16, D23 and D27 got dated notes. The consultant's mistake, undone: the Orchestrator paths in THREAT-MODEL.md were taken out and put back the same day: they are there by design (`~/Git/Orchestrator/claude/reviews/2026-12-25-paulblart-threat-model-inheritance.md`).
 - Documentation only: no suite run.
 
 ## 2026-12-26, fifth session (housekeeping)
