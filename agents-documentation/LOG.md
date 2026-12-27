@@ -4,7 +4,8 @@
 
 Agents: the consultant.
 - `merge-release` on the human's go: PR #6 squash-merged (merge `b857693`), release v1.2.1 (https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.1), the tag fetched and equal to the merge commit, `development` rebuilt from `main`. Pre-merge checks: repo settings on, Gallery description under 4000 characters, README credit and copyright line current. Contesta's test findings stay for Pshelly after the release (the human's decision).
-- Not yet: the Gallery publish (the human), the consultant's package check, the clean-VM install.
+- The human published v1.2.1 to the PowerShell Gallery the same day. The consultant's nupkg check passed (Windows PowerShell 5.1, unelevated, the package downloaded from `api/v2/package`): id and version; dependencies OZO `[1.11.0]`, OZOLogger `[1.2.2]`, OZOFiles `[1.4.0]`, equal to the tag's `#Requires` line; signature Valid, the Sectigo certificate, timestamped; the script before its signature block byte-identical to `git archive` of `v1.2.1`.
+- Not yet: the clean-VM install from the real Gallery.
 
 ## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
 
