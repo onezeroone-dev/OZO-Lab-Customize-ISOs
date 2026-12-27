@@ -2,6 +2,30 @@
 
 Finished work moved out of STATUS.md so that resuming reads less. Newest snapshot first; each is verbatim.
 
+## 2026-12-26, fifth session: finished text moved out of STATUS.md
+
+The release, the install test and Contesta's follow-up run are done; this is the text STATUS.md held before, verbatim.
+
+**Released: v1.2.0** (2026-12-25, PR #5, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.0; **on the PowerShell Gallery, signed and verified** the same day, LOG.md). Decisions D30 (single file keeps repeats) and D31 (Catch fix in 5a/5b); Commela's and PaulBlart's reviews done. It holds: multi-file `-PublicKeyPath` (D28, 2026-12-24);
+the **GPL-3.0-only** switch (LICENSE, `.COPYRIGHT`, `.NOTES`, README,
+CHANGELOG; 1.1.0 and earlier keep GPL-2.0-only) with four licence tests;
+the D6p test gap closed; Live tests opted into with `OZO_LIVE_TESTS=1`
+and failing, naming the requirement, when one is missing (D29); and
+**`Tests/Unit/Characterization.Tests.ps1`** (69 tests, ISO plan step 5a):
+the outward contract (exit codes, ISO names and locations, ACLs, D6, D7,
+D15, D16, D17, message levels and order, pipeline output) pinned at the
+script's boundary; its header names the five sites 5a/5b may re-point.
+It also passes on 1.1.0 except the two array-key cases. **Contesta:
+green and sound** for 1.2.0, and the characterization file fit for 5a
+(2026-12-25, two rounds; mutants in LOG.md). The script itself is
+unchanged since 2026-12-24.
+
+**v1.2.1 is released on GitHub (2026-12-26, fourth session: PR #6, merge `b857693`, https://github.com/onezeroone-dev/OZO-Lab-Customize-ISOs/releases/tag/v1.2.1); **on the PowerShell Gallery, signed and verified** the same day (the consultant's nupkg check passed: dependencies `[1.11.0]`, `[1.2.2]`, `[1.4.0]`, signature, script equal to the tag; LOG.md). **Install test from the real Gallery passed** on the lab client (Windows PowerShell 5.1: `Install-Script`, and `Install-PSResource -Reinstall` with PSResourceGet 1.3.1; LOG.md).** The script requires exactly OZO 1.11.0, OZOLogger **1.2.2** and OZOFiles 1.4.0 (DECISIONS.md, D33 and D34). The README relies on `Install-Script` and has one PSResourceGet sentence (plan decision 10). The human confirmed that the test runner exits 1 on any failure, not the failure count. **Contesta's official run: green and sound** (2026-12-26): 520 passed, 4 skipped, exit 0 on 7 and 64-bit 5.1; `Requires.Tests.ps1` from 32-bit 5.1 24 passed, 0 skipped (every refusal case ran, which closes her earlier gap); PSSA 0; `Characterization.Tests.ps1` byte-identical to the last commit; mutants in LOG.md. Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-customize-isos-1.2.1-pin-1.2.2.md`. The four skips are the OZO and OZOFiles 5.1 refusal cases: those exact versions are installed for all users on `ZA-XPS-8940`. OZOLogger 1.2.2 is not installed there, so its refusal cases run; once it is, the count is 6.
+
+- **Release 1.2.1** (`merge-release` on the human's go; the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.2]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Then the clean-VM install from the real Gallery (`~/Git/Orchestrator/claude/global-projects/ozo-lab/STATUS.md`, step 8).
+
+- **Done 2026-12-26: Contesta's F1 is closed** (Pshelly's test, Contesta's official run: green and sound). `Tests/Unit/Requires.Tests.ps1` has a Describe that checks, per module, `Older` below `Exact` and `Newer` above it, through `[Version]::Parse` (a cast of a missing value gives `$null`, and the comparison would pass). Official run: 523 passed, 4 skipped, exit 0 on 7.6.11 and 64-bit 5.1 with `-ExpectedSkipped 4`; `Requires.Tests.ps1` from 32-bit 5.1 27 passed, 0 skipped; PSSA 0; the script unchanged from `v1.2.1`, `Characterization.Tests.ps1` and the pins file unchanged. Report, with the mutants: ~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-customize-isos-post-1.2.1-test-fix.md. Her note: mutate a scratch copy, never the repo's pins file (Pshelly changed and restored the real one).
+
 ## 2026-12-26, third session: finished text moved out of STATUS.md
 
 The pin moved to OZOLogger 1.2.2, the findings below were closed, and Contesta made the official run; this is the text STATUS.md held before, verbatim.

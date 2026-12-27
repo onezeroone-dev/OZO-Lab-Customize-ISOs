@@ -1,5 +1,9 @@
 # Session log
 
+## 2026-12-26, fifth session (housekeeping)
+
+Agents: the consultant. Documentation only: finished text moved from STATUS.md to HISTORY.md, word for word. No code changed, no suite run.
+
 ## 2026-12-26, fourth session (v1.2.1 released)
 
 Agents: the consultant, Pshelly (the pins' order test), Contesta (official run and audit).
