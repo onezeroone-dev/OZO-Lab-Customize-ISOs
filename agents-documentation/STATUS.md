@@ -38,10 +38,9 @@ None.
 - **Mutate a scratch copy, never the repo's pins file** (Contesta's note).
 
 
-**From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
+**Done 2026-12-26 (documentation only):** `SECURITY.md` matched to the agreed [THREAT-MODEL.md](THREAT-MODEL.md); the record slips from the threat model session fixed with dated notes.
 
-- **Commela:** match `SECURITY.md` to the agreed [THREAT-MODEL.md](THREAT-MODEL.md) (agreed 2026-12-26). The points to check are in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-customize-isos-member-model.md`, "For Commela".
-- **Record slips to fix (documentation only):** the report's "The record against itself and the code" (D27 reads as built but isn't; D23 before D22; D16 F3's owner half closed by D24; D4 says GPL-2.0-only).
+- **For the next security review:** THREAT-MODEL.md row 2 names only the answer files and build scripts; the unhashed Windows evaluation ISOs in the earlier layout may belong there too.
 
 0. **Optional, the human:** the Hyper-V live test with the opt-in (creates
    and removes a throwaway VM; auto mode refused it for an agent):

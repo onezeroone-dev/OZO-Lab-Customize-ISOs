@@ -24,6 +24,7 @@ supersedes the old one, and note that in the old entry.
 
 - **Decision:** `.AUTHOR` becomes `Andy Lievertz <alievertz@onezeroone.dev>`, matching the rest of the family (it had an employer address). Licence wording is GPL-2.0-only, `Copyright (C) 2025-2026 Andy Lievertz`.
 - **Why:** Decided by the human; Lawra recommended GPL-2.0-only.
+- **Updated 2026-12-26: the licence is GPL-3.0-only since 1.2.0** (2026-12-25; the CHANGELOG and README record it). Versions 1.1.0 and earlier keep GPL-2.0-only. The author address and copyright line stand.
 
 ## D5: Version 1.1.0, superseding D2's 2.0.0 (2026-12-05)
 
@@ -107,10 +108,10 @@ supersedes the old one, and note that in the old entry.
 
 - **F1, fix:** `Move-Item` follows a folder or junction that has the ISO's name; use `[IO.File]::Move`.
 - **F2, accepted (Low):** *Downloads* swapped for a junction between the check and the move. Earlier reasoning ("the file name is fixed", Implement-Prerequisites D21) was incomplete: a junction to `\RPC Control` plus an object-manager symlink can choose the full destination name, so a won race could plant a file in an admin folder. Accepted anyway: a window of milliseconds, and the attacker must already run code as the operator. A real fix means not moving the ISO at all. (Re-accepted with more known: D20.)
-- **F3, accepted (Low):** `TestKeptISO` doesn't check who owns the lab folder, `ISO\` or the ISO, nor whether the lab folder is a link. Implement-Prerequisites refuses an untrusted owner. Optional later fix: about 5 lines.
+- **F3, accepted (Low):** `TestKeptISO` doesn't check who owns the lab folder, `ISO\` or the ISO, nor whether the lab folder is a link. Implement-Prerequisites refuses an untrusted owner. Optional later fix: about 5 lines. **Updated 2026-12-26:** the owner half was closed in 1.0.2 (D24: a non-admin owner counts as a writer). The link half stands: `TestKeptISO` checks the ISO, `ISO\` and `Mount` for links, not the lab folder itself.
 - **F4, warn and don't stop:** an ISO already in *Downloads* that came from the internet. Operators may have got it from an intranet site where a colleague (the "customizer") put it. The human suggested "maybe" an "are you sure?" question; the consultant recommends the warning alone, because a question would hang or fail unattended runs. The warning shows only once, because the skip unblocks the ISO; the human kept that (2026-12-10).
 - **F5, fix:** refuse a network path for `-LabPath`. A local link to a network share still passes, and is **accepted**, like F3 (the human, 2026-12-10).
-- **I1, I3, I4, accepted:** a kept ISO swapped for a link; a key file that links to a network path; OZOLogger loaded by minimum version.
+- **I1, I3, I4, accepted:** a kept ISO swapped for a link; a key file that links to a network path; OZOLogger loaded by minimum version. **Updated 2026-12-26:** I4 is withdrawn (D32), and exact versions are built (D33, D34).
 
 ## D17: A folder with a finished ISO's name is an error (2026-12-10, the human)
 
@@ -142,6 +143,7 @@ supersedes the old one, and note that in the old entry.
 
 ## D23: Keep the help description short; detail goes in .NOTES (2026-12-13)
 
+- **Note 2026-12-26:** this entry stands before D22; both are from the same day, and the numbers are right.
 - **Decision:** `.DESCRIPTION` holds a short summary (what the script builds, what to run first, exit codes); how each ISO is built and saved, and the failure handling, are in `.NOTES`. A unit test keeps the description under 4000 characters. Released as 1.0.1, because v1.0.0 is an immutable GitHub release.
 - **Why:** the PowerShell Gallery takes a script's `.DESCRIPTION` as its package description and refuses one over 4000 characters (1.0.0 was 5573).
 - **Alternatives:** cut the detail (loses documentation `Get-Help -Full` still shows); move it to the README only (help would lose it).
@@ -180,6 +182,7 @@ supersedes the old one, and note that in the old entry.
 ## D27: Slimmed to call the two ISO tools (2026-12-22, the human)
 
 - **Decision:** as above (plan D8, H1, H3, H10).
+- **Clarified 2026-12-26: decided, not built.** "As above" is the heading: the script is to call `OZO-Customize-Windows-ISOs` and `OZO-Customize-Linux-ISOs` in place of its own ISO code, with exit codes, file names and locations, permissions and message levels unchanged. Version 1.2.1 still has its own code for both. The source plan below is now replaced by variant 3 (`ozo-systems-automation-iso-customizers-plan-3.md`), which keeps this for later.
 - **Alternatives:** keep the lab's own Windows and Linux code; port the patcher to the new engine (rejected: xorriso rebuild proven in the spike).
 - **Why:** no duplicated ISO code; the general tools serve beyond the lab.
 - **Revisit if:** rebuilt ISOs fail the live Hyper-V Gen2 installs.
